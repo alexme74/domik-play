@@ -21,7 +21,7 @@ export const FURNITURE = [
   {type:'basin',label:'Умывальник',category:'bathroom',footprint:[.37,.31],interactive:'water',defaultOn:false,hint:'Открыть или закрыть кран'},
   {type:'shower',label:'Душевая кабина',category:'bathroom',footprint:[.44,.44],interactive:'water',openable:true,defaultOn:false,hint:'Открыть дверцу или включить душ'},
   {type:'bathtub',label:'Ванна',category:'bathroom',footprint:[.46,.43],interactive:'water',defaultOn:false,hint:'Наполнить или опустошить ванну'},
-  {type:'tv',label:'Телевизор',category:'electronics',footprint:[.45,.31],activity:'play',interactive:'power',defaultOn:true,hint:'Посмотреть телевизор'},
+  {type:'tv',label:'Телевизор',category:'electronics',footprint:[.45,.31],activity:'play',interactive:'power',defaultOn:true,hint:'Поставь два экрана бок о бок для большого телевизора'},
   {type:'console',label:'Игровая приставка',category:'electronics',footprint:[.45,.32],activity:'play',interactive:'power',defaultOn:true,hint:'Поиграть на приставке'},
   {type:'retroconsole',label:'Ретро-приставка',category:'electronics',footprint:[.45,.32],activity:'play',interactive:'power',defaultOn:true,hint:'Поиграть в ретро-игру'},
   {type:'computer',label:'Компьютер',category:'electronics',footprint:[.44,.34],activity:'play',interactive:'power',defaultOn:true,hint:'Поиграть на компьютере'},

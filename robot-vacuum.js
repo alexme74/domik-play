@@ -134,12 +134,19 @@ export function createRobotVacuums({THREE,scene,canWalk,box,blob,onNotice=()=>{}
     if(!robots.size)initializedDust=false;
     else if(!initializedDust){spawnDust(Math.max(1,Math.ceil(state.floors.length/4)));initializedDust=true;}
   }
-  function update(dt,{playing:inPlay,player}={}){
+  function update(dt,{playing:inPlay,player,replica}={}){
     playing=!!inPlay;dustGroup.visible=playing;
     if(!playing){for(const robot of robots.values())resetToDock(robot);return;}
     dt=Number.isFinite(dt)?Math.max(0,Math.min(.25,dt)):0;clock+=dt;
     if(clock-lastDust>24){spawnDust(2);lastDust=clock;}
     for(const robot of robots.values()){
+      if(replica&&robot.remote){
+        const [,x,z,yaw]=robot.remote,k=1-Math.exp(-dt*10);
+        const moving=Math.hypot(x-robot.x,z-robot.z)>.02;
+        robot.x+=(x-robot.x)*k;robot.z+=(z-robot.z)*k;
+        robot.yaw+=Math.atan2(Math.sin(yaw-robot.yaw),Math.cos(yaw-robot.yaw))*k;
+        clean(robot);render(robot,moving,dt);continue;
+      }
       if(robot.group.userData.piece?.on!==true){render(robot,false,0);continue;}
       if(!walkable(robot.x,robot.z)){resetToDock(robot);continue;}
       clean(robot);
@@ -162,5 +169,10 @@ export function createRobotVacuums({THREE,scene,canWalk,box,blob,onNotice=()=>{}
   function getStatus(){
     return [...robots.values()].map(r=>({id:r.id,x:r.x,z:r.z,on:r.group.userData.piece?.on===true,cleaned:r.cleaned,dock:{...r.anchor}}));
   }
-  return {sync,update,getStatus};
+  function receive(rows){
+    for(const row of rows||[]){
+      const robot=robots.get(row[0]);if(robot)robot.remote=row;
+    }
+  }
+  return {sync,update,getStatus,receive,broadcast:()=>[...robots.values()].map(r=>[r.id,r.x,r.z,r.yaw])};
 }

@@ -1,4 +1,4 @@
-import { canWalk } from './model.js?v=sync1';
+import { canWalk } from './model.js?v=room2';
 import { getWorldTiles, tileOrigin, TILE_SIZE, tileAt } from './map-expansion.js?v=ride2';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -37,13 +37,14 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
  }
  function sync(next,focus={x:8,z:8}){world=next;tiles=getWorldTiles(world);floors=new Set(world.floors.map(p=>`${p.x},${p.z}`));populate(focus);}
  let refresh=0;
- function update(dt,{playing,player={x:8,z:8}}={}){
+ function update(dt,{playing,player={x:8,z:8},others=[]}={}){
   if(!playing||!Number.isFinite(dt)||dt<=0)return animals;
   const step=Math.min(dt,.1);refresh-=step;if(refresh<=0){populate(player);refresh=3;}
   for(const a of animals){
-   const d=distance(a,player);a.alert=d<4;
+   const nearest=others.reduce((near,p)=>!p.building&&distance(a,p)<distance(a,near)?p:near,player);
+   const d=distance(a,nearest);a.alert=d<4;
    if(a.alert&&(a.wait<=0||!a.target||distance(a,a.target)<.25)){
-    const away=Math.atan2(a.x-player.x,a.z-player.z)+(rand()-.5)*.9;
+    const away=Math.atan2(a.x-nearest.x,a.z-nearest.z)+(rand()-.5)*.9;
     a.target=null;
     for(const offset of [0,.6,-.6,1.2,-1.2,Math.PI]){
      const p={x:a.x+Math.sin(away+offset)*4,z:a.z+Math.cos(away+offset)*4};
@@ -67,5 +68,22 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
   }
   return animals;
  }
- return {sync,update,walkable,get animals(){return animals;}};
+ function adopt(rows){
+  const known=new Map(animals.map(a=>[a.id,a]));
+  animals=rows.map(([id,type,x,z,heading,speed,alert,phase])=>{
+   serial=Math.max(serial,Number(id.slice(5))+1);
+   const old=known.get(id);
+   const a=old?.stream&&old.type===type?old:{id,type,x,z,heading,wait:.5,target:null};
+   return Object.assign(a,{speed,alert,phase,stream:{x,z,heading}});
+  });
+ }
+ function follow(dt){
+  const k=1-Math.exp(-dt*11);
+  for(const a of animals)if(a.stream){
+   const {x,z,heading}=a.stream;
+   a.x+=(x-a.x)*k;a.z+=(z-a.z)*k;
+   a.heading+=Math.atan2(Math.sin(heading-a.heading),Math.cos(heading-a.heading))*k;
+  }
+ }
+ return {sync,update,adopt,follow,walkable,get animals(){return animals;}};
 }

@@ -13,7 +13,7 @@ const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 export function createPets({THREE, scene, blob, canWalk, canTraverse = () => true, onNotice = () => {}, onChange = () => {}, storageBackend, onStorageError}) {
   let backend = storageBackend;
   try { if (backend === undefined) backend = globalThis.localStorage; } catch (error) { onStorageError?.(error); }
-  const animals = new Map();
+  const animals = new Map(),remoteLeads=new Map();
   const waste = [];
   const wasteGroup = new THREE.Group();
   wasteGroup.name = 'pet-messes';
@@ -179,7 +179,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
   function getLeashStatus(player) {
     const attached = animals.get(leashId);
     if (attached) return {attached: true, canAttach: false, name: nameOf(attached.type), id: attached.id};
-    const nearest = playing && player && [...animals.values()].filter(p => p.type === 'dog' && distance(p, player) <= 1.7 && reachablePet(player, p)).sort((a, b) => distance(player, a) - distance(player, b))[0];
+    const nearest = playing && player && [...animals.values()].filter(p => p.type === 'dog' && !remoteLeads.has(p.id) && distance(p, player) <= 1.7 && reachablePet(player, p)).sort((a, b) => distance(player, a) - distance(player, b))[0];
     return {attached: false, canAttach: !!nearest, name: nearest ? nameOf(nearest.type) : 'Собачка', ...(nearest ? {id: nearest.id} : {})};
   }
   function releaseLeash() {
@@ -423,6 +423,22 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       firstVoiceAt=clock+2.4;
     }
     for (const pet of animals.values()) {
+      const remote=remoteLeads.get(pet.id)||(!context.replica?null:pet.remote);
+      if(remote&&pet.id!==leashId){
+        const [,x,z,yaw,action,hunger,thirst,toilet,height,wait]=remote;
+        const d=Math.hypot(x-pet.x,z-pet.z);
+        const k=!pet.streaming||d>6?1:1-Math.exp(-dt*10);
+        if(!pet.streaming){pet.goal=null;pet.path=[];pet.perch=null;}
+        pet.streaming=true;
+        pet.x+=(x-pet.x)*k;pet.z+=(z-pet.z)*k;pet.yaw=yaw;
+        pet.outdoors=pet.type==='dog'&&!hasFloor(x,z);
+        Object.assign(pet,{action,hunger,thirst,toilet,wait});
+        animate(pet,dt,d>.035&&['leash','walk'].includes(action));
+        if(action==='climb')pet.group.position.y=height;
+        continue;
+      }
+      if(context.replica&&pet.id!==leashId)continue;
+      pet.streaming=false;
       pet.hunger = Math.max(0, pet.hunger - dt * .006);
       pet.thirst = Math.max(0, pet.thirst - dt * .004);
       pet.toilet = Math.min(1.1, pet.toilet + dt * .009);
@@ -482,6 +498,46 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     }
     return true;
   }
+  const round=v=>Math.round(v*1000)/1000;
+  function sample(p){
+    const pos=p.group.position;
+    return [p.id,round(pos.x),round(pos.z),round(p.yaw),p.action,round(p.hunger),round(p.thirst),round(p.toilet),round(pos.y),round(p.wait)];
+  }
+  function broadcast(){
+    return {pets:[...animals.values()].map(sample),waste:waste.map(p=>[round(p.x),round(p.z)])};
+  }
+  function receive(frame,takeOver){
+    for(const row of frame.pets){
+      const p=animals.get(row[0]);if(!p||p.id===leashId)continue;
+      p.remote=row;
+      if(takeOver){
+        const [,x,z,yaw,action,hunger,thirst,toilet,,wait]=row;
+        Object.assign(p,{x,z,yaw,action,hunger,thirst,toilet,wait,path:[],goal:null,outdoors:p.type==='dog'&&!hasFloor(x,z)});
+      }
+    }
+    if(waste.length===frame.waste.length&&frame.waste.every(([x,z],i)=>distance({x,z},waste[i])<.01))return;
+    for(const p of waste)p.group.removeFromParent();
+    waste.length=0;
+    for(const [x,z] of frame.waste)if(hasFloor(x,z))addWaste(x,z);
+  }
+  function leads(rows,self){
+    remoteLeads.clear();
+    for(const [peer,row] of rows)if(peer!==self){
+      if(leashId===row[0]){releaseLeash();notify('Собачка уже на прогулке с другим игроком',true);}
+      remoteLeads.set(row[0],row);
+    }
+  }
+  function contact(id,x,z){
+    if(id==='clean'){
+      const i=waste.findIndex(p=>distance(p,{x,z})<.1);
+      if(i>=0){waste[i].group.removeFromParent();waste.splice(i,1);}
+      return;
+    }
+    const p=animals.get(id);
+    if(!p||distance(p,{x,z})>2)return;
+    Object.assign(p,{path:[],goal:null,action:'pet',wait:2});
+    voice(p,true);
+  }
   function getStatus() {
     const labels = {walk: 'Гуляет', leash: 'На поводке', eat: 'Кушает', drink: 'Пьёт', toilet: 'В лотке', poop: 'Нужен лоток', sleep: 'Спит', scratch: 'Точит коготки', climb: 'Играет на котоходе', play: 'Играет', pet: 'Рад ласке', idle: 'Отдыхает'};
     return [...animals.values()].map(pet => ({type: pet.type, name: nameOf(pet.type), hunger: Math.round(pet.hunger * 100), thirst: Math.round(pet.thirst * 100),
@@ -502,8 +558,8 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     pet.yaw = pet.anchor.rotation; pet.path = []; pet.goal = null; pet.action = 'idle'; pet.wait = .5; pet.outdoors = false;
     animals.set(newId, pet); persist(); return true;
   }
-  return {sync, update, interact, getInteraction: player => nearestInteraction(player)?.label || null, getStatus, unlockAudio, reset, save: persist, get state() { return snapshot(); },
-    getInteractionTarget(player){const target=nearestInteraction(player);return target?{kind:target.kind,x:target.item.x,z:target.item.z}:null;},
+  return {sync, update, interact,broadcast,receive,leads,contact,lead:()=>animals.has(leashId)?sample(animals.get(leashId)):null,neck:id=>animals.get(id)?.group.position, getInteraction: player => nearestInteraction(player)?.label || null, getStatus, unlockAudio, reset, save: persist, get state() { return snapshot(); },
+    getInteractionTarget(player){const target=nearestInteraction(player);return target?{kind:target.kind,...(target.item.id?{id:target.item.id}:{}),x:target.item.x,z:target.item.z}:null;},
     getLeashStatus, toggleLeash, releaseLeash, canLeadTo, relocate,
     isNear: (x, z, radius = 1) => playing && [...animals.values()].some(pet => distance(pet, {x, z}) < radius),
     setSound(enabled) { audioEnabled = !!enabled; if (audioEnabled && audio) unlockAudio(); persist(); }, getSound: () => audioEnabled};

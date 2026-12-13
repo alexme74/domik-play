@@ -1,9 +1,9 @@
-import {isVehicle,VEHICLES} from './buggy.js?v=sync1';
-import { applyPiece } from './model.js?v=sync1';
+import {isVehicle,VEHICLES} from './buggy.js?v=room2';
+import { applyPiece } from './model.js?v=room2';
 import { NATURE_BY_TYPE } from './nature.js';
 import { getDiningLayout, getDiningNeighbors } from './dining-table.js';
 import { PATH_BY_TYPE } from './paths.js';
-import { FURNITURE_BY_TYPE } from './catalog.js?v=admin1';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=room2';
 
 // Resolve the same piece (including an appliance's power state) that a click installs.
 export function resolvePreview(state, action) {
@@ -42,8 +42,10 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
       mesh.material.opacity = .54;
       mesh.material.depthWrite = false;
       mesh.material.depthTest = false;
-      mesh.material.emissive.set(valid ? '#426859' : '#8d2420');
-      mesh.material.emissiveIntensity = .35;
+      if (mesh.material.emissive) {
+        mesh.material.emissive.set(valid ? '#426859' : '#8d2420');
+        mesh.material.emissiveIntensity = .35;
+      }
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       mesh.renderOrder = 20;

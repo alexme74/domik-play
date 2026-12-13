@@ -81,10 +81,10 @@ export function mouseSteering(clientX,width){
  const axis=width>0?clientX*2/width-1:0;
  return Math.sign(axis)*Math.min(1,Math.max(0,Math.abs(axis)-.1)/.7)||0;
 }
-export function drive(car,gas,steer,dt,clear,braking=false){
+export function drive(car,gas,steer,dt,clear,braking=false,brush=false){
  const clamp=v=>Math.min(1,Math.max(-1,v));
  const bike=isBike(car.type),plane=isPlane(car.type);
- const target=braking?0:clamp(gas)*(!plane&&car.battery<=0?1.8:gas<0?(plane?2.5:4.5):topSpeed(car.type));
+ const target=braking?0:clamp(gas)*(brush&&!plane ? .84 : 1)*(!plane&&car.battery<=0?1.8:gas<0?(plane?2.5:4.5):topSpeed(car.type));
  const acceleration=(braking?23:!target||target*car.speed<0?13:bike?10:plane?5.2:7.5)*dt;
  car.speed+=Math.max(-acceleration,Math.min(acceleration,target-car.speed));
  const turn=-clamp(steer)*clamp(car.speed/1.65)*(bike?2.57:plane?1.28:2.1)*dt;

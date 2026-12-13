@@ -1,5 +1,5 @@
-import {offset,fits} from './buggy.js?v=sync1';
-import {fieldPose} from './airfield.js?v=sync1';
+import {offset,fits} from './buggy.js?v=room2';
+import {fieldPose} from './airfield.js?v=room2';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
 import {isInPond} from './pond.js';
 

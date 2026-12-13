@@ -1,18 +1,38 @@
 import * as T from './vendor/three.module.js';
-import {isBike,isPlane,topSpeed,PAINTS} from './buggy.js?v=sync1';
+import {isBike,isPlane,topSpeed} from './buggy.js?v=room2';
 
-// The close-up controls have a separate depth buffer. They stay legible when
-// the outdoor camera pitches, banks, or needs a very long far clipping plane.
-export function createCockpit(){
- const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,12);
- const rim=new T.DirectionalLight('#ffefdb',2.2);
- rim.position.set(-3,7,5);
- scene.add(new T.HemisphereLight('#f5fbff','#a1b9d7',1.85),rim);
- cam.position.z=4;
- const cache=new Map();
- function build(type,paint){
+// The dashboard is part of the chassis. Merge rigid pieces by moving part so
+// an entire steering wheel or handlebar takes one draw call.
+function batch(parent,parts){
+ if(!parts.length)return;
+ const points=[],normals=[],colors=[];
+ for(const m of parts){
+  m.updateMatrix();
+  const mesh=m.geometry.index?m.geometry.toNonIndexed():m.geometry;
+  mesh.applyMatrix4(m.matrix);
+  const {position,normal}=mesh.attributes;
+  for(let i=0;i<position.count;i++){
+   points.push(position.getX(i),position.getY(i),position.getZ(i));
+   normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
+   colors.push(m.material.color.r,m.material.color.g,m.material.color.b);
+  }
+  m.removeFromParent();mesh.dispose();if(mesh!==m.geometry)m.geometry.dispose();
+ }
+ const geo=new T.BufferGeometry();
+ for(const [key,data] of [['position',points],['normal',normals],['color',colors]])geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
+ const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.58,metalness:.12}));
+ mesh.userData.ownedMaterial=true;
+ parent.add(mesh);
+}
+export function mountCockpit(chassis,type,paint){
   const plane=isPlane(type),bike=isBike(type),wood=type==='woodbuggy';
   const root=new T.Group(),control=new T.Group();
+  const scale=plane?.39:bike?.375:.45;
+  root.name='cockpit';control.name='steering';
+  root.position.set(plane?.278:bike?0:.298,plane?1.232:bike?.994:.814,plane?.5:bike?.47:.444);
+  root.rotation.set(bike?-.57:-.425,Math.PI,0,'YXZ');
+  root.scale.setScalar(scale);
+  chassis.add(root);
   const black='#162334',grip='#243549',alloy='#a8bdc6',edge=wood?'#fcbb64':'#bed9de';
   const trim=paint,materials=new Map();
   const surface=c=>{
@@ -28,7 +48,7 @@ export function createCockpit(){
    shape.lineTo(a,b-r);shape.quadraticCurveTo(a,b,a-r,b);shape.lineTo(-a+r,b);
    shape.quadraticCurveTo(-a,b,-a,b-r);shape.lineTo(-a,-b+r);shape.quadraticCurveTo(-a,-b,-a+r,-b);
    const size=Math.min(.008,d*.2,r*.32);
-   return mesh(parent,new T.ExtrudeGeometry(shape,{depth:d,bevelSize:size,bevelThickness:size,bevelSegments:2,curveSegments:5}),x,y,z,c);
+   return mesh(parent,new T.ExtrudeGeometry(shape,{depth:d,bevelSize:size,bevelThickness:size,bevelSegments:1,curveSegments:3}),x,y,z,c);
   }
   const bar=(p,x,y,z,r,l,c)=>mesh(p,new T.CylinderGeometry(r,r,l,18),x,y,z,c);
   const button=(p,x,y,z,r,c)=>{const m=bar(p,x,y,z,r,.027,c);m.rotation.x=Math.PI/2;return m;};
@@ -36,10 +56,11 @@ export function createCockpit(){
   const w=plane?1.39:bike?.68:1.19,h=plane?.365:bike?.295:.28;
   const y=plane?.5:bike?.38:.543;
   if(!bike){
-   block(root,0,-.263,-.21,7,1.34,.095,.07,wood?'#8f4c2b':grip);
-   block(root,0,.377,-.1,7,.055,.035,.022,trim);
-   block(root,0,.22,-.085,7,.24,.024,.027,wood?'#ca8140':'#344e60');
-   for(const side of [-1,1]){
+   const center=root.position.x/scale,width=(plane?1.24:1.32)/scale;
+   block(root,center,.12,-.17,width,.55,.095,.09,wood?'#8f4c2b':grip);
+   block(root,center,.35,-.08,width,.05,.035,.022,trim);
+   block(root,center,.19,-.07,width,.24,.024,.027,wood?'#ca8140':'#344e60');
+   for(const side of [1]){
     block(root,side*(w*.5+.222),.227,-.044,.271,.145,.024,.04,black);
     for(let n=-1;n<=1;n++)block(root,side*(w*.5+.222),.225+n*.037,-.012,.21,.012,.018,.005,alloy);
    }
@@ -50,10 +71,11 @@ export function createCockpit(){
   block(root,0,y,-.15,w+.15,h+.138,.117,.093,black);
   block(root,0,y,-.028,w+.076,h+.072,.024,.064,bike?trim:edge);
   block(root,0,y,.006,w+.048,h+.043,.029,.047,black);
-  const canvas=document.createElement('canvas');canvas.height=196;canvas.width=Math.round(canvas.height*w/h);
-  const ctx=canvas.getContext('2d'),tex=new T.CanvasTexture(canvas);
+  const canvas=globalThis.document?.createElement?.('canvas')||{getContext:()=>null};canvas.height=196;canvas.width=Math.round(canvas.height*w/h);
+  const ctx=canvas.getContext?.('2d'),tex=ctx?new T.CanvasTexture(canvas):new T.Texture();
   tex.colorSpace=T.SRGBColorSpace;tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;
-  const screen=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,toneMapped:false,transparent:true}));
+  const screen=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:ctx?tex:null,color:ctx?'#ffffff':'#152b42',toneMapped:false}));
+  screen.name='instrument-screen';screen.userData.ownedMaterial=true;screen.userData.ownedTexture=true;
   screen.position.set(0,y,.045);root.add(screen);
   root.add(control);
   if(bike){
@@ -96,12 +118,15 @@ export function createCockpit(){
    button(control,0,0,.099,.068,trim);
    block(control,0,.383,0,.045,.093,.054,.012,'#ffce56');
   }
-  root.visible=false;scene.add(root);
+  batch(root,root.children.filter(m=>m.isMesh&&m!==screen));
+  batch(control,[...control.children]);
+  for(const material of materials.values())material.dispose();
   let signature='';
   function update(car,steer,dt){
    const k=1-Math.exp(-12*dt);
    control.rotation.z+=(-steer*(plane?.38:bike?.085:.94)-control.rotation.z)*k;
    if(bike)control.rotation.y+=(-steer*.33-control.rotation.y)*k;
+   if(!ctx)return;
    const angle=Math.round(car.bank*70),pitch=Math.round(car.pitch*70);
    const kmh=Math.round(Math.abs(car.speed)*3.6),height=Math.round(car.altitude*10);
    const charge=Math.ceil(car.battery),acc=Math.round(car.acceleration*10);
@@ -157,21 +182,6 @@ export function createCockpit(){
    }
    tex.needsUpdate=true;
   }
-  return {root,update};
- }
- let active=null;
- return function draw(renderer,car,aspect,steer,dt){
-  if(!car){if(active)active.root.visible=false;active=null;return;}
-  const paint=PAINTS[car.paint]?.[1]||'#f39739';
-  const key=car.type+paint;
-  if(!cache.has(key))cache.set(key,build(car.type,paint));
-  if(active)active.root.visible=false;
-  active=cache.get(key);active.root.visible=true;
-  const scale=Math.min(1,aspect/1.08);
-  active.root.position.y=-1;active.root.scale.setScalar(scale);
-  cam.left=-aspect;cam.right=aspect;cam.updateProjectionMatrix();
-  active.update(car,steer,dt);
-  const auto=renderer.autoClear;
-  renderer.autoClear=false;renderer.clearDepth();renderer.render(scene,cam);renderer.autoClear=auto;
- };
+  chassis.userData.updateCockpit=update;
+  return root;
 }

@@ -1,5 +1,6 @@
-import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=sync1';
-import {poseBuggy} from './buggy-visual.js?v=sync1';
+import {mountCockpit} from './cockpit.js?v=room2';
+import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=room2';
+import {poseBuggy} from './buggy-visual.js?v=room2';
 
 export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
  const color=PAINTS[carFields(item).paint][1],ink='#1f2f3d',iron='#506476',chrome='#c9dce3',cream='#ffefd0';
@@ -33,8 +34,6 @@ export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
   B(0,.916,-.294,1.212,.383,.234,color);
   B(0,.926,.657,1.142,.36,.258,color);
   B(0,.923,.06,.077,.307,.891,ink);
-  rod([.314,1.01,.45],[.314,1.378,.371],.023,iron);
-  rod([.145,1.378,.371],[.483,1.378,.371],.028,ink);
   for(const s of [-1,1]){
    B(s*.314,.909,-.063,.468,.231,.262,ink);
    B(s*.314,cushionHeight(item.type)-.049,-.058,.527,.098,.292,'#ab7248').name='seat-pad';
@@ -68,8 +67,7 @@ export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
    rod([s*.119,r,-.642],[s*.126,.654,-.284],.029,color);
    rod([s*.163,.389,-.034],[s*.163,.274,-.32],.028,chrome);
    rod([s*.163,.274,-.32],[s*.168,trail?.581:.33,-.816],.057,iron);
-   rod([0,.91,.466],[s*.269,1.006,.364],.022,chrome);
-   rod([s*.185,1.006,.364],[s*.318,1.006,.364],.031,ink);
+   rod([0,.91,.466],[s*.076,1.01,.431],.024,chrome);
    B(s*.172,.58,.052,.047,.159,.294,color);
    if(!trail&&!sport){
     B(s*.21,.54,-.703,.144,.22,.318,'#894831');
@@ -99,5 +97,6 @@ export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
    S(0,.608,.63,.139,.047,.225,color);
   }
  }
+ mountCockpit(g,item.type,color);
  poseBuggy(g,vehicle(item),0);return g;
 }

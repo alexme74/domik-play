@@ -1,4 +1,4 @@
-import {isPlane,topSpeed} from './buggy.js?v=sync1';
+import {isPlane,topSpeed} from './buggy.js?v=room2';
 
 const paths={
  chute:'M2 11A10 9 0 0 1 22 11Q20 9 17 11Q12 8 7 11Q4 9 2 11ZM7 11Q7 4 12 2Q17 4 17 11M2 11L11 19M22 11L13 19M7 11L11 19M17 11L13 19M11 18H13V22H11Z',

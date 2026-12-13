@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=sync1';
+import {createAvatar} from './avatar.js?v=room2';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -17,7 +17,7 @@ export function visiblePlayer(avatar,player,moving,building,y,cue){
   moving:!building&&moving,building,pose,gesture,appearance,outfit,held:heldItem,cue};
 }
 
-export function createMultiplayer({session,scene,camera,avatar,player,read,applyMap,riders,seatPosition,meet,separate,followHost,closeVisit}){
+export function createMultiplayer({live,pets,session,scene,camera,avatar,player,read,applyMap,riders,seatPosition,meet,separate,followHost,closeVisit}){
  const room=session.room;
  if(!room)return null;
  const peers=new Map(),point=new THREE.Vector3();
@@ -124,6 +124,7 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
  }
  function remove(id){
   const peer=peers.get(id);if(!peer)return;
+  if(peer.line){scene.remove(peer.line);peer.line.geometry.dispose();peer.line.material.dispose();}
   scene.remove(peer.avatar.group);peer.label.remove();peers.delete(id);
   peer.avatar.group.traverse(mesh=>{
    if(mesh.parent?.name==='parachute'){
@@ -194,12 +195,15 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   let delay=650;
   try{
    const packet=path.attach(read(now()<cueUntil?cue:undefined),started);
+   if(live)packet.live=live.packet();
    const result=await room.sync(packet);
    if(stopped||!session.guestEnabled)return;
    if(session.guest&&result.world){applyMap(result.world);result.applied();}
    reconcile(result);
+   live?.receive(result);
+   for(const [id,other] of peers)other.dog=result.live?.leads?.find(([peer])=>id===peer)?.[1]?.[0];
    riders?.(result.players,packet.ride,result.seat,result.parking);
-   const active=packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);
+   const active=packet.flights?.length||packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.flights?.length||p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);
    delay=document.hidden?1400:active?110:peers.size?260:1150;
   }catch(error){
    if(stopped)return;
@@ -250,6 +254,19 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    const walking=!seated&&!p.canopy&&!p.pose&&pose.moving;
    if(walking)peer.bob+=dt*10;
    model.update({...seated,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
+   const neck=peer.dog&&pets?.neck(peer.dog);
+   if(neck){
+    if(!peer.line){
+     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(9),3));
+     peer.line=new THREE.Line(geo,new THREE.LineBasicMaterial({color:'#dfac62'}));
+     peer.line.frustumCulled=false;scene.add(peer.line);
+    }
+    const hand=model.getHandPosition(),pos=peer.line.geometry.attributes.position;
+    pos.setXYZ(0,hand.x,hand.y,hand.z);
+    pos.setXYZ(1,(hand.x+neck.x)/2,(hand.y+neck.y+.36)/2-.08,(hand.z+neck.z)/2);
+    pos.setXYZ(2,neck.x,neck.y+.4,neck.z);pos.needsUpdate=true;
+   }
+   if(peer.line)peer.line.visible=!!neck;
    point.set(peer.x,peer.level+peer.height+(p.pose==='lie'?.65:p.pose==='sit'?1.32:1.85)*model.heightScale,peer.z).project(camera);
    peer.label.hidden=point.z>=1||point.z<=-1||Math.abs(point.x)>.99||Math.abs(point.y)>1;
    if(peer.label.hidden)continue;
@@ -261,8 +278,8 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
  window.addEventListener('pagehide',stop,{once:true});
  schedule(0);
  function near(x,z){
-  for(const p of peers.values())if(Math.hypot(p.x-x,p.z-z)<1.65)return true;
+  for(const p of peers.values())if(!p.data.building&&(Math.hypot(p.x-x,p.z-z)<1.65||Math.hypot(p.data.x-x,p.data.z-z)<1.65))return true;
   return false;
  }
- return {stop,update,near,refresh(){fast=true;schedule(0);}};
+ return {stop,update,near,get others(){return [...peers.values()].map(p=>p.data);},refresh(){fast=true;schedule(0);}};
 }

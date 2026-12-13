@@ -1,6 +1,6 @@
 import { createMainMenu } from './main-menu.js?v=admin1';
-import { createCharacterEditor } from './character-editor.js?v=sync1';
-import { mirror,listShared, createShared, openShared, sharedSession, visitShared } from './shared-worlds.js?v=sync1';
+import { createCharacterEditor } from './character-editor.js?v=room2';
+import { mirror,listShared, createShared, openShared, sharedSession, visitShared } from './shared-worlds.js?v=room2';
 import {forestCard} from './forest-walk.js?v=admin1';
 
 let launching=false,directory=[],loaded=false;
@@ -56,12 +56,12 @@ const menu=createMainMenu({
 // Browsers remember failed imports by URL until the document is reloaded.
 // Retry just the module, never the creation, authentication or save request.
 async function loadScene(){
- try{return await import('./app.js?v=sync1');}
+ try{return await import('./app.js?v=room2');}
  catch(error){
   if(!(error instanceof TypeError))throw error;
   menu.setBusy(true,'Повторяем загрузку игры…');
   await new Promise(done=>setTimeout(done,600));
-  try{return await import('./app.js?v=sync1&retry='+Date.now());}
+  try{return await import('./app.js?v=room2&retry='+Date.now());}
   catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
  }
 }

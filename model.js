@@ -1,9 +1,10 @@
+import {tvLayout} from './tv-layout.js?v=room2';
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
 import {isInPond} from './pond.js';
-import {fieldClear,hangarWalls,onField} from './airfield.js?v=sync1';
+import {fieldClear,hangarWalls,onField} from './airfield.js?v=room2';
 import {validCoating} from './wall-coverings.js?v=ride2';
-import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=sync1';
-import { FURNITURE } from './catalog.js?v=admin1';
+import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=room2';
+import { FURNITURE } from './catalog.js?v=room2';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { normalizeExpansions, expandWorld, removeExpansion, isWorldCell, isWorldPoint, isWorldEdge, isExpansionNatureId, tileOrigin, getWorldTiles, TILE_SIZE, MAX_EXPANSIONS } from './map-expansion.js?v=ride2';
@@ -412,7 +413,9 @@ function editPiece(state,piece,moving) {
     if (type === 'pet-care' && (!PET_CARE.has(target.type) || typeof piece.on !== 'boolean')) return state;
     const on = typeof target.on === 'boolean' ? target.on : DEFAULT_ON.has(target.type);
     const nextOn = type === 'pet-care' ? piece.on : PET_CARE.has(target.type) ? true : !on;
-    const furniture = replaceAt(state.furniture, { ...target, on: nextOn }, furnitureKey);
+    const pair=tvLayout(state,target);
+    const furniture=pair?state.furniture.map(f=>f===target||f===pair.partner?{...f,on:nextOn}:f)
+      :replaceAt(state.furniture,{...target,on:nextOn},furnitureKey);
     return { ...state, furniture };
   }
   if (type === 'toggle-fan') {

@@ -1,7 +1,7 @@
 import {plantWildflowers} from './meadow.js';
 import * as THREE from './vendor/three.module.js';
 import { addNatureVisual } from './nature.js';
-import { createExpansionForest } from './expansion-forest.js?v=cabin1';
+import { createExpansionForest } from './expansion-forest.js?v=room2';
 import { forestTrailX as pathCenter } from './trails-model.js';
 import { POND, isInPond } from './pond.js';
 
@@ -67,7 +67,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
   const m=addNatureVisual({type,x:x-.5,z:z-.5,rotation:0},{THREE,parent:group,box,blob,cylinder,mat});
   m.position.set(x,0,z);
   m.name=id;m.userData={kind:'nature',piece:{natureId:id,type,x,z,rotation:0}};
-  mushrooms.push({id,group:m,x,z,r:.16,canopy:0,removed:false,hiddenByFloor:false});
+  mushrooms.push({soft:true,id,group:m,x,z,r:.16,canopy:0,removed:false,hiddenByFloor:false});
  }
  const props=[];
  for(const [x,z] of [[-4,14],[19,21],[-12,-7]]){const log=cylinder(group,x,.25,z,.25,.3,2.4,'#795b40',9);log.rotation.z=Math.PI/2;props.push({x,z,object:log,wide:true});}
@@ -90,7 +90,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
   const b=addNatureVisual({type,x:x-.5,z:z-.5,rotation:0},{THREE,parent:group,box,blob,cylinder,mat});
   b.position.set(x,0,z);
   b.name=id;b.userData={kind:'nature',piece:{natureId:id,type,x,z,rotation:0}};
-  bushes.push({id,group:b,x,z,r:.35,canopy:.55,removed:false,hiddenByFloor:false});
+  bushes.push({soft:true,id,group:b,x,z,r:.35,canopy:.55,removed:false,hiddenByFloor:false});
  }
  const refreshFlowers=plantWildflowers(group,trees);
  const plants=[...trees,...bushes,...rocks,...mushrooms],plantById=new Map(plants.map(p=>[p.id,p]));
@@ -102,7 +102,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
   }
   for(const p of plants){p.hiddenByFloor=false;for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)if(floorSet.has(`${Math.floor(p.x)+dx},${Math.floor(p.z)+dz}`))p.hiddenByFloor=true;syncRemoval(p);}refreshFlowers();}
  function setRemoved(ids=[]){extra.setRemoved(ids);removedIds.clear();for(const id of ids)if(plantById.has(id))removedIds.add(id);plants.forEach(syncRemoval);refreshFlowers();}
- function canTraverse(x,z,r=.18){if(isInPond(x,z,r))return false;if(floorSet.has(`${Math.floor(x)},${Math.floor(z)}`))return true;return extra.canTraverse(x,z,r)&&!plants.some(p=>!p.removed&&Math.hypot(x-p.x,z-p.z)<p.r+r);}
+ function canTraverse(x,z,r=.18,vehicle=false){if(isInPond(x,z,r))return false;if(floorSet.has(`${Math.floor(x)},${Math.floor(z)}`))return true;return extra.canTraverse(x,z,r,vehicle)&&!plants.some(p=>!p.removed&&(!vehicle||!p.soft)&&Math.hypot(x-p.x,z-p.z)<p.r+r);}
  function update({night,time,camera,player,playing}){
   extra.update({camera,player,playing});
   stars.material.opacity=night*.85;moon.visible=night>.25;warm.emissiveIntensity=night*2;lights.forEach(l=>l.intensity=night*5);
@@ -113,7 +113,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
    t.group.visible=!hidden;
   }
  }
- return {group,pond,trees:()=>[...trees.filter(t=>!t.removed),...extra.trees()],canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
+ return {group,pond,brush:(x,z,r)=>bushes.some(p=>!p.removed&&Math.hypot(x-p.x,z-p.z)<p.r+r)||extra.brush(x,z,r),trees:()=>[...trees.filter(t=>!t.removed),...extra.trees()],canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
   editableObjects:()=>[...plants.filter(p=>p.group.visible).map(p=>p.group),...extra.editableObjects()],
   getPlant:id=>plantById.get(id)?.group||extra.getPlant(id)};
 }

@@ -1,13 +1,59 @@
-import {isBike,isPlane} from './buggy.js?v=sync1';
-import {motorModel} from './motors.js?v=sync1';
-import {buildField} from './airfield.js?v=sync1';
-import {isBuggy} from './buggy.js?v=sync1';
-import {buildBuggy} from './buggy-visual.js?v=sync1';
-import { FURNITURE_BY_TYPE } from './catalog.js?v=admin1';
+import {isBike,isPlane} from './buggy.js?v=room2';
+import {motorModel} from './motors.js?v=room2';
+import {buildField} from './airfield.js?v=room2';
+import {isBuggy} from './buggy.js?v=room2';
+import {buildBuggy} from './buggy-visual.js?v=room2';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=room2';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js';
 import {roundedBox} from './avatar-geometry.js?v=grove1';
 import {strokeBundle} from './strands.js';
+
+// The entire landscape on the TV is one unlit mesh. It stays legible at night
+// without a second render target, texture uploads or a light per screen.
+function mountainChannel(T,picture,y,z,wide){
+ const vertices=[],colors=[];
+ const point=(x,h,color)=>{
+  vertices.push(x*.76,h*.445,0);
+  colors.push(...new T.Color(color).toArray());
+ };
+ function band(l,r,b,t,base,top=base){
+  point(l,b,base);point(r,b,base);point(r,t,top);
+  point(l,b,base);point(r,t,top);point(l,t,top);
+ }
+ function peak(x,h,half,base,color){
+  point(x-half,base,color);point(x+half,base,color);point(x,h,color);
+ }
+ band(0,1,.32,1,0xffbf87,0x2777d2);
+ const gold=0xffebac;
+ for(let i=0;i<32;i++){
+  point(.725,.69,gold);
+  for(const a of [i,i+1])point(.725+Math.cos(a*Math.PI/16)*(wide?.068:.076),.69+.13*Math.sin(a*Math.PI/16),gold);
+ }
+ for(const [x,h,half] of [[.19,.7,.19],[.46,.61,.28],[.86,.57,.14],[.33,.81,.25]]){
+  peak(x,h,half,.32,0x465c9e);
+  point(x,h,0x284779);point(x,.32,0x284779);point(x+half,.32,0x284779);
+  peak(x,h,half*.22,h-(h-.32)*.22,0xffede0);
+ }
+ band(0,1,0,.34,0x146398,0x54d9d1);
+ for(let i=0;i<8;i++){
+  const width=.058-.004*i,x=.725+.015*Math.sin(4*i);
+  band(x-width,x+width,.305-i*.032,.316-i*.032,gold);
+ }
+ for(const [x,h] of [[.045,.59],[.113,.39],[.18,.25],[.86,.28],[.922,.49],[.975,.63]]){
+  const w=Math.min(.08*h,x,1-x);
+  band(x-.005,x+.005,.12,.22,0x113452);
+  for(let i=0;i<3;i++)peak(x,.14+h*(1-i*.23),w*(.66+.17*i),.14+h*(.49-i*.24),0x113452);
+ }
+ for(const [x,half] of [[.12,.12],[.90,.10]])peak(x,.19,half,0,0x113452);
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ // Draw coplanar layers in painting order against the solid TV backing.
+ const screen=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,depthWrite:false}));
+ screen.renderOrder=1;
+ screen.userData.ownedMaterial=true;screen.position.set(-.38,y-.2225,z+.046);picture.add(screen);
+}
 
 /** All interactive materials belong to this item, so toggling cannot affect a neighbour. */
 export function updateFurnitureVisual(group, on) {
@@ -42,7 +88,7 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
   }
 }
 
-import {chargingPost} from './electric.js?v=sync1';
+import {chargingPost} from './electric.js?v=room2';
 export function addFurnitureVisual(item, ctx) {
   if(item.type==='airfield')return buildField(item,ctx);
   const {THREE,parent,blob,cylinder} = ctx;
@@ -107,11 +153,13 @@ export function addFurnitureVisual(item, ctx) {
       for(const [x,dy] of [[-.28,-.04],[-.22,-.04],[.12,.06],[.18,.06],[.24,.06]])pb(x,dy,.055,.055,'#f2c56a');
       pb(-.06,-.095,.055,.09,'#ec7454');pb(-.06,-.02,.055,.055,'#f7d798');pb(-.015,-.125,.035,.03,'#5d80a7');
       for(const x of [-.3,-.26,-.22])pb(x,.165,.025,.035,'#f7ecab');
+    }else if(!game){
+      mountainChannel(THREE,picture,y,z,!!ctx.tvLayout);
     }else{
-      pb(0,-.135,.75,.15,game?'#5e9565':'#709d7b');
-      const mountain=box(picture,-.12,y-.035,z+.055,.28,.28,.01,game?'#7cb18a':'#9cb7a0');mountain.rotation.z=Math.PI/4;
+      pb(0,-.135,.75,.15,'#5e9565');
+      const mountain=box(picture,-.12,y-.035,z+.055,.28,.28,.01,'#7cb18a');mountain.rotation.z=Math.PI/4;
       const sun=cylinder(picture,.24,y+.12,z+.057,.052,.052,.012,'#ffe2a0',16);sun.rotation.x=Math.PI/2;
-      if(game){pb(.04,-.09,.035,.09,'#e9a177');pb(.04,-.025,.052,.045,'#ffe1a4');pb(-.29,.17,.1,.018,'#fff0bd');}
+      pb(.04,-.09,.035,.09,'#e9a177');pb(.04,-.025,.052,.045,'#ffe1a4');pb(-.29,.17,.1,.018,'#fff0bd');
     }
     B(0,y-.31,z,.055,.12,.055,ink);B(0,y-.37,z+.015,.29,.035,.16,ink);
     lit(B(.34,y-.236,z+.04,.018,.012,.012,'#8ae3b2'),'#8ae3b2',1);
@@ -367,6 +415,20 @@ export function addFurnitureVisual(item, ctx) {
       const bathwater=B(0,.55,0,.71,.015,.59,'#8bd7d8',{transparent:true,opacity:.75,roughness:.14});g.userData.waterParts.push(bathwater);
       faucet(0,.56,-.34);water(0,.635,-.20,.22);B(.28,.59,.30,.16,.035,.12,'#b9cdb0');break;
     case 'tv':
+      if(ctx.tvLayout){
+        const first=ctx.tvLayout.main;
+        B(first?.018:-.018,.215,0,.96,.39,.48,walnut);
+        B(first?.018:-.018,.424,0,.966,.04,.5,oak);
+        B(0,.233,.249,.86,.255,.03,'#e4c89c');handle(0,.292,.279,.145);
+        if(first){
+          const start=g.children.length;
+          television(.94,-.10);
+          const panel=new THREE.Group();panel.name='joined-tv';
+          panel.add(...g.children.slice(start));
+          panel.position.set(.5,-.635,0);panel.scale.set(2.19,1.96,1);g.add(panel);
+        }
+        break;
+      }
       cabinet(.84,.42,.49);television(.94,-.10);B(-.24,.27,.257,.27,.16,.025,'#acbdac');B(.21,.27,.257,.31,.16,.025,'#d5b17d');handle(.21,.30,.285,.10);break;
     case 'console':
     case 'retroconsole':{

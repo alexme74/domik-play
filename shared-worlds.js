@@ -1,5 +1,5 @@
-import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=sync1';
-import { checkedRuntime, checkedWorld } from './world-library.js?v=sync1';
+import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=room2';
+import { checkedRuntime, checkedWorld } from './world-library.js?v=room2';
 
 export const api='https://functions.yandexcloud.net/d4ege8gmc71f6clpe67v';
 export const mirror='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';

@@ -30,7 +30,7 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
    const visual=addNatureVisual({...piece,x:item.x-.5,z:item.z-.5},{THREE,parent:group,box:sharedBox,blob:sharedBlob,cylinder,mat});
    visual.position.set(item.x,0,item.z);visual.name=id;visual.userData={kind:'nature',piece};
    const angle=rotation*Math.PI/180;
-   const plant={id,group:visual,x:item.x,z:item.z,hx:meta.footprint[0]*scale,hz:meta.footprint[1]*scale,cos:Math.cos(angle),sin:Math.sin(angle),canopy:(item.type==='birch'?1.25:1.12)*scale,tree:isTree(item.type),blocking:!nonBlocking(item.type),removed:false,hiddenByFloor:false};
+   const plant={id,group:visual,x:item.x,z:item.z,hx:meta.footprint[0]*scale,hz:meta.footprint[1]*scale,cos:Math.cos(angle),sin:Math.sin(angle),canopy:(item.type==='birch'?1.25:1.12)*scale,bush:item.type.endsWith("bush"),tree:isTree(item.type),blocking:!nonBlocking(item.type),removed:false,hiddenByFloor:false};
    records.push(plant);plants.set(id,plant);syncPlant(plant);
   }
   const geometry=new Set(),discarded=new Set();
@@ -70,11 +70,11 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
  }
  function setFloors(floors=[]){floorSet.clear();for(const floor of floors)floorSet.add(`${floor.x},${floor.z}`);for(const plant of plants.values())syncPlant(plant);}
  function setRemoved(ids=[]){removedIds.clear();for(const id of ids)if(typeof id==='string')removedIds.add(id);for(const plant of plants.values())syncPlant(plant);}
- function canTraverse(x,z,r=.18){
+ function canTraverse(x,z,r=.18,vehicle=false){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(r)||r<0)return false;
   if(floorSet.has(`${Math.floor(x)},${Math.floor(z)}`))return true;
   for(const plant of plants.values()){
-   if(plant.removed||!plant.blocking)continue;
+   if(plant.removed||!plant.blocking||vehicle&&plant.bush)continue;
    const dx=x-plant.x,dz=z-plant.z;
    if(Math.abs(dx)>plant.hx+plant.hz+r||Math.abs(dz)>plant.hx+plant.hz+r)continue;
    const localX=dx*plant.cos-dz*plant.sin,localZ=dx*plant.sin+dz*plant.cos;
@@ -94,5 +94,9 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
    plant.group.visible=!hidden;
   }
  }
- return {trees:()=>[...plants.values()].filter(p=>p.tree&&!p.removed),setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
+ function brush(x,z,r){
+  for(const plant of plants.values())if(plant.bush&&!plant.removed&&Math.hypot(x-plant.x,z-plant.z)<r+plant.hx)return true;
+  return false;
+ }
+ return {brush,trees:()=>[...plants.values()].filter(p=>p.tree&&!p.removed),setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
 }

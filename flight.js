@@ -1,8 +1,8 @@
-import {drive,offset} from './buggy.js?v=sync1';
-import {fieldPose,localPoint} from './airfield.js?v=sync1';
+import {drive,offset} from './buggy.js?v=room2';
+import {fieldPose,localPoint} from './airfield.js?v=room2';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
 
-import {approachHangar,land,fallInForest,fall} from './autoland.js?v=sync1';
+import {approachHangar,land,fallInForest,fall} from './autoland.js?v=room2';
 
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const approach=(a,b,step)=>a+clamp(b-a,-step,step);
@@ -11,7 +11,9 @@ export function flightControl(car,world,clear,notice,autopilot=false,trees=[]){
  if(car.route||car.phase==='crashed')return false;
  if(car.altitude>0){
   if(!field)return fallInForest(car,world,trees);
-  return approachHangar(car,world,clear,autopilot?(msg=>{if(!car.route)notice(msg);}):notice);
+  const planned=approachHangar(car,world,clear,autopilot?()=>{}:notice);
+  if(!planned&&autopilot)return fallInForest(car,world,trees);
+  return planned;
  }
  if(car.phase==='launch'){car.phase='taxi';return;}
  if(field){

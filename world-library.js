@@ -1,4 +1,4 @@
-import { validateState } from './model.js?v=sync1';
+import { validateState } from './model.js?v=room2';
 import { restoreLife } from './life.js?v=grove1';
 import { restoreNeeds } from './player-needs.js';
 
