@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { createAvatar } from './avatar.js?v=cabin1';
+import { createAvatar } from './avatar.js?v=sync1';
 
 // Render only on interaction or resize. The preview and the world use the same rig.
 export function createCharacterPreview(canvas) {

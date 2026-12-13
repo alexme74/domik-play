@@ -1,10 +1,11 @@
-import {drive,followCar,vehicle,parked,seat,offset,isBike,isPlane} from './buggy.js?v=cabin1';
-import {power} from './electric.js?v=cabin1';
-import {poseBuggy} from './buggy-visual.js?v=cabin1';
-import {canWalk} from './model.js?v=cabin1';
-import {fly,flightControl} from './flight.js?v=cabin1';
-import {vehicleEffects} from './vehicle-effects.js?v=cabin1';
+import {drive,followCar,vehicle,parked,seat,offset,isBike,isPlane} from './buggy.js?v=sync1';
+import {power} from './electric.js?v=sync1';
+import {poseBuggy} from './buggy-visual.js?v=sync1';
+import {canWalk} from './model.js?v=sync1';
+import {fly,flightControl} from './flight.js?v=sync1';
+import {vehicleEffects} from './vehicle-effects.js?v=sync1';
 
+import {motionTrack} from './motion-stream.js?v=sync1';
 import {impact} from './crash.js?v=cabin1';
 
 export function createDriving({bail,guest,world,groups,forest,player,park,notice,leave,scene,refresh}){
@@ -53,6 +54,22 @@ export function createDriving({bail,guest,world,groups,forest,player,park,notice
   if(trip.car.route?.destination)return {...state,furniture:state.furniture.map(f=>f.carId===trip.car.id?parked(f,trip.car.route.destination):f)};
   if(trip.car.altitude)return state;
   return {...state,furniture:state.furniture.map(f=>f.carId===trip.car.id?parked(f,trip.car):f)};
+ }
+ // A driving autosave only updates parked coordinates and charge. Reuse
+ // the guest's meshes and their playback buffers when the scenery is identical.
+ function syncVehicles(next){
+  const before=world();
+  if(next.furniture.length!==before.furniture.length)return false;
+  const layout=w=>JSON.stringify({...w,furniture:w.furniture.map(p=>p.carId?[p.carId,p.type,p.paint]:p)});
+  if(layout(before)!==layout(next))return false;
+  for(const item of next.furniture){
+   if(!item.carId)continue;
+   const g=mesh(item.carId);if(!g)continue;
+   g.userData.piece=item;
+   if(!remote.has(item.carId)&&trip?.car.id!==item.carId&&pilot?.car.id!==item.carId)
+    poseBuggy(g,vehicle(item),0);
+  }
+  return true;
  }
  function finish(){
   if(!trip)return;
@@ -129,8 +146,8 @@ export function createDriving({bail,guest,world,groups,forest,player,park,notice
   let nearest=pilot?.car||null;
   for(const [id,r] of remote){
    const g=mesh(id);
-   followCar(r.car,r.target,dt);
-   if(r.car.phase==='crashed'){
+   followCar(r.car,r.target,dt,r.track.sample(dt));
+   if(r.car.phase==='crashed'&&r.car.altitude<.5){
     if(!r.burst)bursts.add(impact(scene,r.target.x,r.target.z));
     r.burst=true;if(g)g.visible=false;
    }else if(g){r.burst=false;g.visible=true;poseBuggy(g,r.car,dt);}
@@ -168,7 +185,8 @@ export function createDriving({bail,guest,world,groups,forest,player,park,notice
    const id=p.ride.id,g=mesh(id);
    if(!g)continue;
    driving.add(id);
-   const record=remote.get(id)||{car:{...vehicle(g.userData.piece),...p.ride}};
+   const record=remote.get(id)||{track:motionTrack(true),car:{...vehicle(g.userData.piece),...p.ride}};
+   record.track.push(p);
    record.target=p.ride;
    record.occupied=players.some(v=>v.ride?.id===id&&!Number.isFinite(v.ride.x));
    if(!remote.has(id))collisionWorld=null;
@@ -213,7 +231,7 @@ export function createDriving({bail,guest,world,groups,forest,player,park,notice
   }
   refresh();
  }
- return {join,finish,exitSpot,tick,riders,snapshot,action,eject,unlock:fx.unlock,silence:fx.silence,
+ return {join,finish,syncVehicles,exitSpot,tick,riders,snapshot,action,eject,unlock:fx.unlock,silence:fx.silence,
   get noHangar(){return !world().airfield;},
   get autopilot(){return pilot?.car;},
   get car(){return trip?.car;},get passenger(){return !!trip?.passenger;},

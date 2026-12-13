@@ -97,13 +97,20 @@ export function drive(car,gas,steer,dt,clear,braking=false){
   Object.assign(car,next);
  }
 }
-export function followCar(car,target,dt){
- const k=Math.hypot(car.x-target.x,car.z-target.z)>4?1:1-Math.exp(-dt*11);
- car.x+=(target.x-car.x)*k;car.z+=(target.z-car.z)*k;
- car.yaw+=Math.atan2(Math.sin(target.yaw-car.yaw),Math.cos(target.yaw-car.yaw))*k;
- car.speed=target.speed;car.lights=!!target.lights;
- car.altitude+=((target.altitude||0)-car.altitude)*k;
- car.bank=target.bank||0;car.pitch=target.pitch||0;car.acceleration=target.acceleration||0;
+export function followCar(car,target,dt,sample){
+ if(sample){
+  car.x=sample.x;car.z=sample.z;car.yaw=sample.facing;
+  car.speed=sample.speed;car.altitude=sample.y;car.bank=sample.bank;car.pitch=sample.pitch;
+ }else{
+  const d=Math.hypot(car.x-target.x,car.z-target.z);
+  const k=Math.min(1-Math.exp(-dt*11),25*dt/Math.max(.0001,d));
+  car.x+=(target.x-car.x)*k;car.z+=(target.z-car.z)*k;
+  car.yaw+=Math.atan2(Math.sin(target.yaw-car.yaw),Math.cos(target.yaw-car.yaw))*k;
+  car.speed=target.speed;car.altitude+=((target.altitude||0)-car.altitude)*k;
+  car.bank=target.bank||0;car.pitch=target.pitch||0;
+ }
+ car.lights=!!target.lights;
+ car.acceleration=target.acceleration||0;
  if(!target.altitude&&car.altitude<.01)car.altitude=0;
  car.phase=target.phase;car.horn=target.horn;
  if(Number.isFinite(target.battery))car.battery=target.battery;

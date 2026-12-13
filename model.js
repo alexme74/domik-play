@@ -1,8 +1,8 @@
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
 import {isInPond} from './pond.js';
-import {fieldClear,hangarWalls,onField} from './airfield.js?v=cabin1';
+import {fieldClear,hangarWalls,onField} from './airfield.js?v=sync1';
 import {validCoating} from './wall-coverings.js?v=ride2';
-import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=cabin1';
+import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=sync1';
 import { FURNITURE } from './catalog.js?v=admin1';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';

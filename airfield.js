@@ -1,6 +1,6 @@
 import {isInPond} from './pond.js';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
-import {offset} from './buggy.js?v=cabin1';
+import {offset} from './buggy.js?v=sync1';
 
 export const AIRFIELD={type:'airfield',category:'transport',label:'Аэродром',hint:'Ангар и взлётная полоса · 9 × 33 м'};
 export function fieldPose(field){

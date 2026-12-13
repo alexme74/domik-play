@@ -1,39 +1,39 @@
 import {installHandControls} from './hand-controls.js';
 import {createFinishes} from './cabin.js';
 import * as THREE from './vendor/three.module.js';
-import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=cabin1';
-import {createCockpit} from './cockpit.js?v=cabin1';
-import {glide} from './parachute.js?v=cabin1';
-import {installChargers} from './electric.js?v=cabin1';
+import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=sync1';
+import {createCockpit} from './cockpit.js?v=sync1';
+import {glide} from './parachute.js?v=sync1';
+import {installChargers} from './electric.js?v=sync1';
 import {forestCard} from './forest-walk.js?v=admin1';
-import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=cabin1';
+import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=sync1';
 import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=ride2';
-import {createInstruments} from './instruments.js?v=cabin1';
-import {prepareGround,buildGround} from './circuit.js?v=cabin1';
-import {VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=cabin1';
-import {createDriving} from './driving.js?v=cabin1';
+import {createInstruments} from './instruments.js?v=sync1';
+import {prepareGround,buildGround} from './circuit.js?v=sync1';
+import {VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=sync1';
+import {createDriving} from './driving.js?v=sync1';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=admin1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=cabin1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=sync1';
 import { createRobotVacuums } from './robot-vacuum.js';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js';
 import { createForest } from './forest.js?v=cabin1';
-import { createAvatar } from './avatar.js?v=cabin1';
+import { createAvatar } from './avatar.js?v=sync1';
 import { createHomeLife } from './home-life.js?v=hood1';
 import { FOODS, findStandPosition } from './life.js?v=grove1';
 import { createPlayerNeeds } from './player-needs-ui.js';
 import { createDaylight } from './daylight.js?v=summer1';
-import { createPlacementPreview } from './placement-preview.js?v=cabin1';
+import { createPlacementPreview } from './placement-preview.js?v=sync1';
 import { createPets } from './pets.js?v=cabin1';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=admin1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=cabin1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=sync1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
-import { createWildlife } from './wildlife.js?v=cabin1';
+import { createWildlife } from './wildlife.js?v=sync1';
 import { createFishing } from './fishing.js';
 import { getFishingSpot, isInPond, POND } from './pond.js';
 
@@ -681,6 +681,11 @@ function meet(other){
 function applyLiveMap(next){
  if(!guest||exiting)return;
  next=loadGround(next);
+ if(driving.syncVehicles(next)){
+  state=next;
+  if(activity?.ride)activity.item=next.furniture.find(f=>f.carId===activity.item.carId)||activity.item;
+  return;
+ }
  if(activity?.ride){
   const vehicle=next.furniture.find(p=>p.carId===activity.item.carId);
   if(vehicle)activity.item=vehicle;else stopActivity(true);

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {isBike,isPlane,topSpeed,PAINTS} from './buggy.js?v=cabin1';
+import {isBike,isPlane,topSpeed,PAINTS} from './buggy.js?v=sync1';
 
 // The close-up controls have a separate depth buffer. They stay legible when
 // the outdoor camera pitches, banks, or needs a very long far clipping plane.

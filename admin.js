@@ -1,4 +1,4 @@
-import {api} from './shared-worlds.js?v=cabin1';
+import {api} from './shared-worlds.js?v=sync1';
 
 const $=id=>document.getElementById(id);
 const set=(id,value)=>{$(id).textContent=value;};

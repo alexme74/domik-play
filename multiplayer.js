@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=cabin1';
+import {createAvatar} from './avatar.js?v=sync1';
+
+import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
 const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg>';
 const actions={wave:['Помахать','👋','машет тебе'],heart:['Улыбнуться','💚','улыбается тебе'],five:['Дать пять','✋','предлагает дать пять'],accept:['Ответить','🙌','даёт тебе пять!']};
@@ -31,6 +33,8 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
  let self=null,selected=null,cue=null,cueUntil=0,invitation=null,inviteUntil=0;
  let stopped=false,enabled=false,inFlight=false,first=true,retry=0,timer,noticeTimer,lastSuccess=0,fast=false;
  const now=()=>performance.now();
+ const path=motionRecorder();
+ let lastCapture=-Infinity;
  const close=()=>{list.hidden=true;toggle.setAttribute('aria-expanded','false');};
  function open(target=null){
   list.hidden=false;toggle.setAttribute('aria-expanded','true');selected=target;
@@ -114,7 +118,7 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   label.type='button';label.className='peer-label'+(p.owner?' owner':'');
   label.onclick=()=>open(p.peer);label.setAttribute('aria-label','Действия — '+labelFor(p));
   root.append(label);
-  const entry={avatar:model,data:p,label,bob:0,x:p.x,z:p.z,height:p.jumpHeight,level:p.y};
+  const entry={track:motionTrack(),avatar:model,data:p,label,bob:0,x:p.x,z:p.z,height:p.jumpHeight,level:p.y};
   peers.set(p.peer,entry);
   return entry;
  }
@@ -144,12 +148,13 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
     peer=add(p);changed=true;
     if(!first)show(labelFor(p)+' в игре',p.peer);
    }
+   peer.track.push(p,now());
    const model=peer.avatar;
    if(model.group.userData.outfit!==p.outfit)model.setOutfit(p.outfit);
    if(model.group.userData.pose!==(p.pose||null)){
     model.setPose(p.pose);
     // A pose change moves the pivot from feet to cushion or back in one frame.
-    peer.x=p.x;peer.z=p.z;peer.level=p.y;peer.height=p.jumpHeight;
+    peer.level=p.y;peer.height=p.jumpHeight;
    }
    if(model.group.userData.heldItem!==p.held)model.setHeldItem(p.held);
    if(p.gesture&&p.gesture!==peer.gesture)model.playGesture(p.gesture,1.2);
@@ -188,27 +193,33 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   const started=now();
   let delay=650;
   try{
-   const packet=read(now()<cueUntil?cue:undefined);
+   const packet=path.attach(read(now()<cueUntil?cue:undefined),started);
    const result=await room.sync(packet);
    if(stopped||!session.guestEnabled)return;
    if(session.guest&&result.world){applyMap(result.world);result.applied();}
    reconcile(result);
    riders?.(result.players,packet.ride,result.seat,result.parking);
    const active=packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);
-   delay=document.hidden?1400:active?170:peers.size?400:1250;
+   delay=document.hidden?1400:active?110:peers.size?260:1150;
   }catch(error){
    if(stopped)return;
    if(error.status===404&&session.guest){stop();closeVisit();return;}
    if(error.status===404&&!session.guest){reset();delay=4000;return;}
-   retry++;delay=Math.min(7000,700*2**Math.min(retry,4));
+   retry++;delay=error.status===429?4000:Math.min(7000,160*2**Math.min(retry-1,6));
    count.textContent='…';panel.classList.add('reconnecting');
    toggle.title='Восстанавливаем связь';
    if(lastSuccess&&now()-lastSuccess>16000){for(const id of peers.keys())remove(id);riders?.([],null,null);}
    if(!list.hidden)renderRows();
   }finally{
-   inFlight=false;schedule(fast?0:Math.max(45,delay-(now()-started)));
+   inFlight=false;schedule(fast?0:Math.max(18,delay-(now()-started)));
   }
  }
+ function reconnect(){
+  if(stopped||document.hidden)return;
+  fast=true;schedule(0);
+ }
+ window.addEventListener('online',reconnect);
+ document.addEventListener('visibilitychange',reconnect);
  function reset(){
   enabled=false;first=true;panel.hidden=true;close();
   for(const id of peers.keys())remove(id);
@@ -217,24 +228,28 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   if(stopped)return;
   stopped=true;clearTimeout(timer);clearTimeout(noticeTimer);
   window.removeEventListener('keydown',onKey,true);
+  window.removeEventListener('online',reconnect);
+  document.removeEventListener('visibilitychange',reconnect);
   if(enabled||!session.guest)room.leave();
   reset();panel.remove();
  }
  let wasMoving=false;
  function update(dt,moving){
   if(!enabled||stopped)return;
+  const time=now();
+  if(peers.size&&time-lastCapture>=55){path.capture(read(),time);lastCapture=time;}
   if(wasMoving!==moving){wasMoving=moving;fast=true;schedule(0);}
   camera.updateMatrixWorld();
   for(const peer of peers.values()){
    const p=peer.data,model=peer.avatar;
-   const d=distance(peer,p),k=d>5?1:1-Math.exp(-dt*12);
-   peer.x+=(p.x-peer.x)*k;peer.z+=(p.z-peer.z)*k;
-   peer.level+=(p.y-peer.level)*k;peer.height+=(p.jumpHeight-peer.height)*k;
+   const pose=peer.track.sample(dt,time);
+   peer.x=pose.x;peer.z=pose.z;peer.height=pose.height;
+   peer.level=p.pose?p.y:pose.y;
    const seated=p.ride&&!p.ride.auto&&seatPosition?.(p.ride.id,!Number.isFinite(p.ride.x));
    if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=seated.y;}
-   const walking=!seated&&!p.canopy&&(p.moving||d>.055);
+   const walking=!seated&&!p.canopy&&!p.pose&&pose.moving;
    if(walking)peer.bob+=dt*10;
-   model.update({...seated,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??p.facing,jumpHeight:peer.height,jumpVelocity:p.jumpVelocity},dt,walking,peer.level);
+   model.update({...seated,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
    point.set(peer.x,peer.level+peer.height+(p.pose==='lie'?.65:p.pose==='sit'?1.32:1.85)*model.heightScale,peer.z).project(camera);
    peer.label.hidden=point.z>=1||point.z<=-1||Math.abs(point.x)>.99||Math.abs(point.y)>1;
    if(peer.label.hidden)continue;

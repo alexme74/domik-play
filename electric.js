@@ -1,4 +1,4 @@
-import {applyPiece} from './model.js?v=cabin1';
+import {applyPiece} from './model.js?v=sync1';
 import {isInPond} from './pond.js';
 
 const stands=[[10,-18,180],[34,16,90],[15,33,0],[-17,2,270]];
