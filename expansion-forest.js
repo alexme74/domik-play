@@ -94,5 +94,5 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
    plant.group.visible=!hidden;
   }
  }
- return {setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
+ return {trees:()=>[...plants.values()].filter(p=>p.tree&&!p.removed),setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
 }

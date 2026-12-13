@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=admin1';
+import {createAvatar} from './avatar.js?v=cabin1';
 
 const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg>';
 const actions={wave:['Помахать','👋','машет тебе'],heart:['Улыбнуться','💚','улыбается тебе'],five:['Дать пять','✋','предлагает дать пять'],accept:['Ответить','🙌','даёт тебе пять!']};

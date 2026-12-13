@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {isBike,isPlane,topSpeed,offset} from './buggy.js?v=admin1';
+import {isBike,isPlane,topSpeed,offset} from './buggy.js?v=cabin1';
 
 // Synthesised locally. One sound graph and two headlights, independent of fleet size.
 export function vehicleEffects(scene){
@@ -14,15 +14,18 @@ export function vehicleEffects(scene){
    if(!ctx){
     ctx=new (globalThis.AudioContext||globalThis.webkitAudioContext)();
     mix=ctx.createGain();mix.gain.value=.52;mix.connect(ctx.destination);
-    volume=ctx.createGain();volume.gain.value=0;volume.connect(mix);
-    const warmth=ctx.createBiquadFilter();warmth.type='lowpass';warmth.frequency.value=490;warmth.connect(volume);
-    for(const [harmonic,strength,wave] of [[1,.48,'triangle'],[2,.22,'sawtooth'],[3,.18,'sine'],[.502,.18,'sine']]){
-     const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type=wave;gain.gain.value=strength;
-     tone.connect(gain);gain.connect(warmth);tone.start();engine.push({tone,harmonic});
-    }
    }
    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   }catch{enabled=false;}
+ }
+ // Electric vehicles only use the independent horn circuit.
+ function airplaneMotor(){
+  volume=ctx.createGain();volume.gain.value=0;volume.connect(mix);
+  const warmth=ctx.createBiquadFilter();warmth.type='lowpass';warmth.frequency.value=490;warmth.connect(volume);
+  for(const [harmonic,strength,wave] of [[1,.48,'triangle'],[2,.22,'sawtooth'],[3,.18,'sine'],[.502,.18,'sine']]){
+   const tone=ctx.createOscillator(),gain=ctx.createGain();tone.type=wave;gain.gain.value=strength;
+   tone.connect(gain);gain.connect(warmth);tone.start();engine.push({tone,harmonic});
+  }
  }
  function mute(){
   enabled=!enabled;if(enabled)unlock();
@@ -41,17 +44,20 @@ export function vehicleEffects(scene){
   }
  }
  function update(car,listener,dt){
-  const active=!!car&&!document.hidden;
+  const active=!!car&&car.phase!=='crashed'&&!document.hidden;
   const dist=car?Math.hypot(car.x-listener.x,car.z-listener.z):100;
   const level=active?Math.max(0,1-(dist-1)/18):0;
   if(active&&car.horn&&lastId===car.id&&lastHorn!==car.horn&&level)beep(level);
   lastHorn=car?.horn;lastId=car?.id;
-  if(volume){
-   const bike=isBike(car?.type),plane=isPlane(car?.type);
-   const load=active?Math.abs(car.speed)/topSpeed(car.type):0;
-   const rev=(plane?64:bike?62:42)+(bike?141:plane?50:76)*load+Math.sin(ctx.currentTime*13)*1.5;
+  if(ctx&&active&&isPlane(car.type)&&enabled&&level>0){
+   if(!volume)airplaneMotor();
+   const load=Math.abs(car.speed)/topSpeed(car.type);
+   const rev=64+50*load+Math.sin(ctx.currentTime*13)*1.5;
    for(const {tone,harmonic} of engine)tone.frequency.setTargetAtTime(harmonic*rev,ctx.currentTime,.055);
    volume.gain.setTargetAtTime((.12+.11*load)*level,ctx.currentTime,.068);
+  }else if(volume){
+   volume.gain.cancelScheduledValues(ctx.currentTime);
+   volume.gain.value=0;
   }
   for(const {light,side} of beams){
    const on=active&&car.lights;

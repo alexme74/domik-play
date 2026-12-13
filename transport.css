@@ -83,6 +83,29 @@ body.playing.riding .game .life-bottom{display:none!important}
  .game .category-switch:has([data-category=decor]) button[data-category=transport]{font-size:11px}
 }
 #air-tools [hidden]{display:none!important}
+body.driving-view .game .meters,body.driving-view .game .crosshair{display:none!important}
+body.driving-view .game .dashboard{
+ top:50%;bottom:auto;left:auto;right:var(--r,16px);transform:translateY(-50%);
+ padding:6px;gap:0;border-radius:19px;border-width:2px
+}
+body.driving-view .dashboard-keys{flex-direction:column;gap:7px}
+body.driving-view .dashboard-keys button{min-height:45px;min-width:53px;padding:4px;font-size:10px;border-radius:11px}
+body.driving-view .dashboard-keys svg{width:20px;height:20px}
+body.driving-view .game #camera-view{right:var(--r,16px);bottom:var(--b,16px)}
+body.driving-view .game:has(#mode-toggle:not([hidden])) #camera-view{bottom:calc(var(--b,16px) + 64px)}
+body.driving-view .game #toast{bottom:auto;top:calc(var(--safe-t) + 90px);pointer-events:none}
+@media(max-height:630px),(orientation:portrait){
+ body.driving-view .game .dashboard{top:calc(var(--safe-t) + 76px);right:50%;transform:translateX(50%);padding:4px 6px 6px;max-width:99vw}
+ body.driving-view .game .dashboard-keys{flex-direction:row;gap:5px;padding:0}
+ body.driving-view .game .dashboard-keys button{min-width:40px;min-height:40px}
+ body.driving-view .game #toast{top:calc(var(--safe-t) + 138px)}
+}
+@media(max-height:500px){
+ body.driving-view .game .dashboard{top:auto;bottom:calc(var(--safe-b) + 66px);right:var(--r);transform:none}
+ body.driving-view .game .dashboard-keys{display:grid;grid-template-columns:repeat(2,44px)}
+ body.driving-view .game .dashboard-keys button span{display:none}
+ body.driving-view .game #toast{top:calc(var(--safe-t) + 78px)}
+}
 .game #air-tools button{background:#166e75;color:#fff}
 .game #air-tools button:disabled{opacity:.56}
 .game .piece-grid [data-group=decor] .wall-swatch{margin:0}
@@ -90,4 +113,13 @@ body.playing.riding .game .life-bottom{display:none!important}
  .game #air-tools,.game #wall-options{flex:none}
  .game #air-tools button,.game #wall-options button{min-height:30px;padding:4px 6px}
  .game #catalog:has(#air-tools:not([hidden])) .section-label{font-size:10px;margin:0}
+}
+
+@media (orientation:portrait) and (min-height:501px){
+ body.driving-view .game .dashboard{top:calc(var(--safe-t) + 133px)}
+ body.playing.driving-view .game .company{top:calc(var(--safe-t) + 202px)}
+ body.playing.driving-view .game .walking-stick{bottom:calc(var(--safe-b) + min(34vw,18vh))!important}
+ body.driving-view .game #toast{top:calc(var(--safe-t) + 245px)}
+ body.driving-view .game .dashboard-keys{gap:3px}
+ body.driving-view .game .dashboard-keys button{min-width:36px}
 }

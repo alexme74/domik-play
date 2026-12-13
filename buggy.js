@@ -5,8 +5,8 @@ export const BUGGIES=[
 ].map(([type,label,paint])=>({type,label,paint,category:'transport',footprint:[.86,1.12],activity:'ride',hint:'Два места · максимум 3 машины на весь мир'}));
 export const BIKES=[
  ['trailbike','Эндуро','mint'],['sportbike','Спортбайк','red'],['cruiser','Круизер','lilac']
-].map(([type,label,paint])=>({type,label,paint,category:'transport',footprint:[.34,.94],activity:'ride',hint:'Два места · на суше'}));
-export const PLANE={type:'airplane',label:'Самолёт',paint:'honey',category:'transport',footprint:[2.58,1.76],activity:'ride',hint:'Два места · взлёт и посадка на полосе'};
+].map(([type,label,paint])=>({type,label,paint,category:'transport',footprint:[.34,.94],activity:'ride',hint:'Два места · максимум 6 байков на весь мир'}));
+export const PLANE={type:'airplane',label:'Самолёт',paint:'honey',category:'transport',footprint:[2.58,1.76],activity:'ride',hint:'Два места · для посадки нужен ангар'};
 export const VEHICLES=[...BUGGIES,...BIKES,PLANE];
 export const isVehicle=type=>VEHICLES.some(v=>v.type===type);
 export const isBike=type=>BIKES.some(v=>v.type===type);
@@ -19,6 +19,8 @@ export const PAINTS={honey:['Янтарь','#f9a629'],red:['Вишня','#ed435b
 export const isBuggy=type=>BUGGIES.some(b=>b.type===type);
 export const countBuggies=state=>state.furniture.filter(f=>isBuggy(f.type)).length;
 export const MAX_BUGGIES=3;
+export const countBikes=state=>state.furniture.filter(f=>isBike(f.type)).length;
+export const MAX_BIKES=6;
 const charge=v=>Number.isFinite(v)?Math.max(0,Math.min(v,100)):100;
 export function carFields(item){
  const paint=Object.hasOwn(PAINTS,item.paint)?item.paint:VEHICLES.find(b=>b.type===item.type).paint;

@@ -1,8 +1,8 @@
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
 import {isInPond} from './pond.js';
-import {fieldClear,hangarWalls,onField} from './airfield.js?v=admin1';
+import {fieldClear,hangarWalls,onField} from './airfield.js?v=cabin1';
 import {validCoating} from './wall-coverings.js?v=ride2';
-import { VEHICLES, isVehicle, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=admin1';
+import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=cabin1';
 import { FURNITURE } from './catalog.js?v=admin1';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
@@ -306,6 +306,9 @@ export function validateState(raw) {
 
 /** Return a new state for valid edits. The incoming state and its arrays are never mutated. */
 export function applyPiece(state, piece) {
+  return editPiece(state,piece,false);
+}
+function editPiece(state,piece,moving) {
   if (!piece || typeof piece !== 'object') return state;
   const { type, x, z, axis } = piece;
   if(type==='airfield'){
@@ -393,6 +396,8 @@ export function applyPiece(state, piece) {
     if(type==='charger'){
       if(onField(state.airfield,x+.5,z+.5,.5)||!canWalk(state,x+.5,z+.5,.49)||isInPond(x+.5,z+.5,.55)||state.furniture.some(f=>f.x===x&&f.z===z))return state;
     }else if(isVehicle(type)){
+      // A legacy world may already have more bikes. Keep those bikes movable.
+      if(!moving&&isBike(type)&&countBikes(state)>=MAX_BIKES)return state;
       if((isBuggy(type)&&countBuggies(state)>=MAX_BUGGIES)||state.furniture.some(f=>f.carId===carFields(piece).carId))return state;
       if(!fits(vehicle(piece),(a,b,r)=>canWalk(state,a,b,r)))return state;
     }else if(!hasFloor(state,x,z)||state.furniture.some(f=>isVehicle(f.type)&&f.x===x&&f.z===z))return state;
@@ -492,7 +497,7 @@ export function relocation(state, source, destination) {
   } else if (kind === 'furniture') valid = valid && !base.furniture.some(f => furnitureKey(f) === furnitureKey(action));
   else if (kind === 'nature') valid = valid && !(base.nature || []).some(f => cellKey(f) === cellKey(action));
   else if (kind === 'path') valid = valid && !(base.paths || []).some(f => cellKey(f) === cellKey(action));
-  const next = valid ? applyPiece(base, action) : base;
+  const next = valid ? editPiece(base, action,true) : base;
   valid = valid && next !== base;
   if (kind === 'floor') valid = valid && next.walls.every(w => w.type === 'wall' || adjacentFloor(next, w.x, w.z, w.axis));
   return { valid, state:valid ? next : state, base, action };

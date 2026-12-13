@@ -1,4 +1,4 @@
-import {playVoice} from './pet-voice.js?v=ride2';
+import {playVoice} from './pet-voice.js?v=cabin1';
 // The building save owns placements. This small simulation owns only pet needs,
 // current positions and mess, so wandering never moves an item in the editor.
 const STORAGE = 'domik-pets-v1';

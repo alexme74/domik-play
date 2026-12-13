@@ -1,4 +1,4 @@
-import {isPlane,topSpeed} from './buggy.js?v=admin1';
+import {isPlane,topSpeed} from './buggy.js?v=cabin1';
 
 const paths={
  chute:'M2 11A10 9 0 0 1 22 11Q20 9 17 11Q12 8 7 11Q4 9 2 11ZM7 11Q7 4 12 2Q17 4 17 11M2 11L11 19M22 11L13 19M7 11L11 19M17 11L13 19M11 18H13V22H11Z',
@@ -54,7 +54,7 @@ export function createInstruments(parent,driving,exit,chute){
   if(!car){board.hidden=true;brake=false;return;}
   const plane=isPlane(car.type),passenger=driving.passenger;
   controls.chute.hidden=!plane||car.phase!=='flight'||car.altitude<5;
-  controls.exit.hidden=plane&&!!car.altitude;
+  controls.exit.hidden=plane&&!!(car.altitude||car.route||car.phase==='rollout');
   battery.hidden=plane;
   if(!plane){
    const amount=Math.ceil(car.battery);
@@ -85,8 +85,10 @@ export function createInstruments(parent,driving,exit,chute){
   controls.lights.setAttribute('aria-pressed',String(!!car.lights));
   controls.sound.setAttribute('aria-pressed',String(sound));
   if(plane){
-   const title=car.phase==='return'||car.phase==='landing'?'Посадка':car.altitude?'Посадка':car.phase==='launch'?'Отмена':'Взлёт';
-   if(controls.flight.textContent!==title){controls.flight.querySelector('span').textContent=title;controls.flight.title=title+' · Q';controls.flight.setAttribute('aria-label',title);}
+   const emergency=car.altitude&&driving.noHangar&&!car.route;
+   controls.flight.disabled=!!car.route;
+   const title=car.phase==='rollout'?'В ангар':emergency?'Прыжок':car.altitude?'Посадка':car.phase==='launch'?'Отмена':'Взлёт';
+   if(controls.flight.textContent!==title){controls.flight.querySelector('span').textContent=title;controls.flight.title=emergency?'Нет ангара. Прыжок с парашютом, самолёт разобьётся · Q':title+' · Q';controls.flight.setAttribute('aria-label',title);}
   }
  }
  return {update,command,get braking(){return brake;}};

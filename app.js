@@ -1,38 +1,39 @@
 import {installHandControls} from './hand-controls.js';
 import {createFinishes} from './cabin.js';
 import * as THREE from './vendor/three.module.js';
-import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=admin1';
-import {glide} from './parachute.js?v=admin1';
-import {installChargers} from './electric.js?v=admin1';
+import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=cabin1';
+import {createCockpit} from './cockpit.js?v=cabin1';
+import {glide} from './parachute.js?v=cabin1';
+import {installChargers} from './electric.js?v=cabin1';
 import {forestCard} from './forest-walk.js?v=admin1';
-import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=admin1';
+import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=cabin1';
 import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=ride2';
-import {createInstruments} from './instruments.js?v=admin1';
-import {prepareGround,buildGround} from './circuit.js?v=admin1';
-import {VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,fits,vehicle} from './buggy.js?v=admin1';
-import {createDriving} from './driving.js?v=admin1';
+import {createInstruments} from './instruments.js?v=cabin1';
+import {prepareGround,buildGround} from './circuit.js?v=cabin1';
+import {VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=cabin1';
+import {createDriving} from './driving.js?v=cabin1';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=admin1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=admin1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=cabin1';
 import { createRobotVacuums } from './robot-vacuum.js';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js';
-import { createForest } from './forest.js?v=ride2';
-import { createAvatar } from './avatar.js?v=admin1';
+import { createForest } from './forest.js?v=cabin1';
+import { createAvatar } from './avatar.js?v=cabin1';
 import { createHomeLife } from './home-life.js?v=hood1';
 import { FOODS, findStandPosition } from './life.js?v=grove1';
 import { createPlayerNeeds } from './player-needs-ui.js';
 import { createDaylight } from './daylight.js?v=summer1';
-import { createPlacementPreview } from './placement-preview.js?v=admin1';
-import { createPets } from './pets.js?v=ride2';
+import { createPlacementPreview } from './placement-preview.js?v=cabin1';
+import { createPets } from './pets.js?v=cabin1';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=admin1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=admin1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=cabin1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
-import { createWildlife } from './wildlife.js?v=admin1';
+import { createWildlife } from './wildlife.js?v=cabin1';
 import { createFishing } from './fishing.js';
 import { getFishingSpot, isInPond, POND } from './pond.js';
 
@@ -120,22 +121,23 @@ const appearance=JSON.parse(runtime['domik-life-v1']||'{}').appearance;
 const avatar=createAvatar({scene,appearance});
 const player={x:7.5,z:12,yaw:0,pitch:.55,firstPitch:0,distance:5.7,bob:0,facing:0,jumpHeight:0,jumpVelocity:0};
 let paint='honey',bothSides=false,wheel=0;
-const driving=createDriving({scene,refresh:()=>multiplayer?.refresh(),guest,world:()=>state,groups:()=>furnitureGroups,forest,player,notice:toast,
+const driving=createDriving({scene,bail:openChute,refresh:()=>multiplayer?.refresh(),guest,world:()=>state,groups:()=>furnitureGroups,forest,player,notice:toast,
  park(next){state=next;history=[];rebuild();save();},leave:()=>stopActivity(true)});
 const instruments=createInstruments($('.game'),driving,()=>stopActivity(),openChute);
+const renderCockpit=createCockpit();
 function onDryLand(action){return fits(vehicle(action),(x,z,r)=>forest.canTraverse(x,z,r));}
 function vehicleError(){
  if(isPlane(selected))return 'Нужно свободное место для крыльев · попробуй поставить на полосу';
- if(isBike(selected))return 'Для мотоцикла нужно свободное место на суше';
+ if(isBike(selected))return countBikes(state)>=MAX_BIKES?'В мире уже шесть байков. Перенеси или убери один из них.':'Для мотоцикла нужно свободное место на суше';
  return countBuggies(state)>=MAX_BUGGIES?'В мире уже три багги. Перенеси или убери один из них.':'Нужно свободное место на суше, примерно 2 × 3 м';
 }
 function colors(){
  $('#car-colors').hidden=!isVehicle(selected);
- $('#car-count').hidden=!isBuggy(selected);
+ $('#car-count').hidden=!isBuggy(selected)&&!isBike(selected);
  $('#air-tools').hidden=!state.airfield||(!isPlane(selected)&&selected!=='airfield');
  $('#park-plane').hidden=!isPlane(selected);
  $('#wall-options').hidden=!isSwatch(selected);
- $('#car-count').textContent=countBuggies(state)+' / '+MAX_BUGGIES;
+ $('#car-count').textContent=isBike(selected)?countBikes(state)+' / '+MAX_BIKES:countBuggies(state)+' / '+MAX_BUGGIES;
  for(const button of $$('[data-paint]'))button.setAttribute('aria-pressed',String(button.dataset.paint===paint));
 }
 const daylight=createDaylight({scene,hemi,sunlight,storageBackend,onStorageError:storageError});
@@ -370,8 +372,10 @@ function updateCamera(){
   const floorY=activity?.y??(isInside(state,player.x,player.z)?.13:0);
   if(firstPerson){
    camera.position.set(player.x,avatar.eyeHeight[activity?.pose||'stand']+floorY+player.jumpHeight,player.z);
-   const direction=new THREE.Vector3(-Math.sin(player.yaw)*Math.cos(player.firstPitch),-Math.sin(player.firstPitch),-Math.cos(player.yaw)*Math.cos(player.firstPitch));
-   camera.lookAt(camera.position.clone().add(direction));camera.fov=72;
+   const ride=activity?.ride&&driving.car;
+   const pitch=player.firstPitch+(ride?(isPlane(ride.type)?.17:.125)-ride.pitch*.7:0);
+   camera.rotation.set(-pitch,player.yaw,ride?-ride.bank*.72:0,'YXZ');
+   camera.fov=ride?77:72;
   }else{
    const close=1-THREE.MathUtils.smoothstep(player.distance,CLOSE_VIEW,3);
    const level=activity?.pose==='lie'?.24:((activity?.pose==='sit'?.45:.85)+.44*close)*avatar.heightScale;
@@ -382,6 +386,7 @@ function updateCamera(){
    camera.position.copy(target).add(offset);camera.lookAt(target);camera.fov=52;
   }
  }
+ camera.near=mode==='play'&&firstPerson&&activity?.ride&&!driving.passenger ? .61 : .06;
  camera.updateProjectionMatrix();
  camera.updateMatrixWorld();
  updateGhost();
@@ -390,7 +395,7 @@ function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);c
 addEventListener('resize',resize);
 function setMode(next){
  if(next===mode||(guest&&next!=='play'))return;
- if(activity?.chute||driving.autopilot){toast('Дождись приземления и парковки самолёта');return;}
+ if(activity?.chute||driving.autopilot||driving.car?.altitude||driving.car?.route){toast('Дождись приземления и парковки самолёта');return;}
  finishPathStroke();
  fishing?.cancel();
  expansionUI?.setActive(false);
@@ -729,11 +734,13 @@ function openChute(){
  const c=driving.car,passenger=driving.passenger;
  if(!driving.eject())return;
  clearInput();avatar.setPose(null);avatar.clearGesture();
- player.canopy=true;player.facing=player.yaw;player.pitch=.36;
+ const target=c.phase==='falling'&&c.route?.target;
+ if(target){player.yaw=Math.atan2(player.x-target.x,player.z-target.z);player.firstPitch=.38;}
+ player.canopy=true;player.facing=player.yaw;player.pitch=target?.46:.36;
  activity={chute:true,stand:activity.stand,y:c.altitude+.7,vx:Math.sin(c.yaw)*c.speed*.55,vz:Math.cos(c.yaw)*c.speed*.55};
  document.body.classList.remove('riding');instruments.update();
  $('#stand-up').textContent='Встать · E';
- toast((passenger?'Парашют раскрыт':'Автопилот включён')+(touchLayout.matches?' · управляй джойстиком':' · управляй парашютом на WASD'));
+ toast((c.phase==='falling'?'Ангара нет · парашют раскрыт':passenger?'Парашют раскрыт':'Автопилот включён')+(touchLayout.matches?' · управляй джойстиком':' · управляй парашютом на WASD'));
  save();updateCamera();
 }
 function stopActivity(force=false){
@@ -741,6 +748,8 @@ function stopActivity(force=false){
  if(interaction?.type==='toilet'){cancelInteraction();return true;}
  if(!activity)return true;
  const ride=activity.ride;
+ if(ride&&driving.car?.route&&!force){toast('Идёт посадка · дождись остановки в ангаре');return false;}
+ if(ride&&driving.car?.altitude&&driving.noHangar&&!force){toast('Ангара нет · Q или J для прыжка с парашютом');return false;}
  if(ride&&driving.car?.altitude&&!force){toast('Q — посадка · J — парашют с 5 м');return false;}
  if(ride&&driving.car&&Math.abs(driving.car.speed)>1.2&&!force){toast('Дождись остановки · пробел — тормоз');return false;}
  const pos=ride?driving.exitSpot((x,z)=>canMove(x,z)&&lineClear(player,{x,z}))||spotNear(player)||findDrySpawn()||activity.stand:findStandPosition(activity.item,activity.stand,canMove,lineClear);
@@ -763,7 +772,7 @@ function board(item){
  $('#activity-bar').hidden=true;
  $('#stand-up').textContent=touchLayout.matches?'Выйти':'Выйти · E';
  $('#activity-label').textContent=driving.passenger?'Пассажир':'За рулём';
- toast(driving.passenger?'Ты на пассажирском месте':isPlane(item.type)?'Кнопка самолёта или Q — взлёт и посадка':matchMedia('(pointer:coarse)').matches?'Джойстик — газ и поворот':'W / S — вперёд и назад · мышь — руль · пробел — тормоз');
+ toast(driving.passenger?'Ты на пассажирском месте':isPlane(item.type)?(driving.noHangar?'Без ангара самолёт разобьётся при посадке. Прыгай с парашютом!':'Кнопка самолёта или Q — взлёт и посадка'):matchMedia('(pointer:coarse)').matches?'Джойстик — газ и поворот':'W / S — вперёд и назад · мышь — руль · пробел — тормоз');
  updateCamera();updateInteraction();
 }
 function startActivity(item,pose,sleep=false){
@@ -1056,7 +1065,11 @@ function tick(time){
  updatePetHud(dt);
  const lightState=daylight.update(dt,mode==='play'?player:view.target);if(mode==='build'){scene.fog.near=Math.max(35,view.distance*1.05);scene.fog.far=Math.max(110,view.distance*2.2);}$('#clock-label').textContent=lightState.label;document.body.classList.toggle('night',lightState.night>.5);forest.update({night:lightState.night,time:time/1000,camera,player,playing:mode==='play'});
  multiplayer?.update(dt,mode==='play'&&moving);
- renderer.render(scene,camera);requestAnimationFrame(tick);
+ renderer.render(scene,camera);
+ const controls=mode==='play'&&firstPerson&&activity?.ride&&!driving.passenger?driving.car:null;
+ document.body.classList.toggle('driving-view',!!controls);
+ renderCockpit(renderer,controls,camera.aspect,hand.motion.side||wheel,dt);
+ requestAnimationFrame(tick);
 }
 rebuild();resize();updateViewControl();updateHint();selectPiece('floor');
 if(guest){
@@ -1079,7 +1092,7 @@ if(savedPlayer){
  updateViewControl();updateCamera();
 }
 sessionReady=true;saveSession();
-const autosaveTimer=guest?null:setInterval(()=>{if(!exiting)saveSession();},10000);
+const autosaveTimer=guest?null:setInterval(()=>{if(!exiting)saveSession();},2500);
 if(!guest)addEventListener('online',()=>{if(!exiting)saveSession(true);});
 const multiplayer=createMultiplayer({
  session:worldLibrary,scene,camera,avatar,player,applyMap:applyLiveMap,meet,

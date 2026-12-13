@@ -1,5 +1,4 @@
-// A voiced pulse through moving resonances, plus a short noisy attack for a bark.
-// Generate once per species. Playback doesn't need a network request.
+import {barks} from './dog-voice.js?v=cabin1';
 export const sampleRate=24000;
 const tau=Math.PI*2;
 function resonator(){
@@ -11,41 +10,68 @@ function resonator(){
  };
 }
 const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t);
-export function petSamples(kind){
- const cat=kind==='cat',data=new Float32Array(Math.round((cat?.8:.72)*sampleRate));
+const decoded=[];
+function bark(index){
+ if(!decoded[index]){
+  const bytes=atob(barks[index]);
+  const pcm=new Float32Array(bytes.length/2);
+  for(let i=0;i<pcm.length;i++){
+   const value=bytes.charCodeAt(i*2)|(bytes.charCodeAt(i*2+1)<<8);
+   pcm[i]=((value<<16)>>16)/32768;
+  }
+  decoded[index]=pcm;
+ }
+ return decoded[index];
+}
+function dogSamples(variant){
+ if(variant>=2)return bark((variant-2)%4);
+ const a=bark(variant*2),b=bark(variant*2+1);
+ const gap=Math.round(22050*(variant?.17:.155));
+ const pair=new Float32Array(a.length+gap+b.length);
+ pair.set(a);pair.set(b,a.length+gap);
+ return pair;
+}
+export function petSamples(kind,variant=0){
+ if(kind==='dog')return dogSamples(variant);
+ const data=new Float32Array(Math.round(.8*sampleRate));
  let seed=303,peak=0;
  const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/2147483648-1;};
- function call(start,duration,pitch){
-  const low=resonator(),middle=resonator(),high=resonator();
-  let phase=0,vary=0;
-  for(let i=0;i<duration*sampleRate;i++){
-   const t=i/sampleRate,u=t/duration,open=smooth(u/.31),close=smooth((u-.38)/.56);
-   vary=.92*vary+.08*rand();
-   const freq=cat?398+226*open-317*close+8*Math.sin(43*t)+vary*32:
-    pitch+112*smooth(u/.15)-175*smooth((u-.11)/.68)+24*Math.sin(t*112)+vary*184;
-   phase+=tau*freq/sampleRate;
-   const source=Math.tanh(2.1*Math.sin(phase)+.94*Math.sin(phase*2)+.5*Math.sin(phase*3))+
-    rand()*(cat?.054:.49+.7*Math.exp(-u*16))+(cat?0:.46*Math.sin(phase*.49));
-   const tone=cat?low(source,442+529*open-534*close,195)+
-    middle(source,2060-904*close,330)*1.5+high(source,3480-1110*close,412)*.92:
-    low(source,611+420*Math.sin(3.9*u),364)+middle(source,1500-600*u,380)*1.85+high(source,2810,690)*1.13;
-   const env=cat?smooth(u/.13)*(1-smooth((u-.57)/.41))*(.46+.5*open):
-    smooth(t/.013)*(1-smooth((u-.34)/.65))*Math.exp(-u*1.23);
-   const value=Math.tanh(tone*(cat?.61:1.42))*env;
-   data[i+Math.round(start*sampleRate)]=value;
-   peak=Math.max(peak,Math.abs(value));
-  }
+ const low=resonator(),middle=resonator(),high=resonator();
+ let phase=0,vary=0;
+ for(let i=0;i<.78*sampleRate;i++){
+  const t=i/sampleRate,u=t/.78,open=smooth(u/.31),close=smooth((u-.38)/.56);
+  vary=.92*vary+.08*rand();
+  const freq=398+226*open-317*close+8*Math.sin(43*t)+vary*32;
+  phase+=tau*freq/sampleRate;
+  const source=Math.tanh(2.1*Math.sin(phase)+.94*Math.sin(phase*2)+.5*Math.sin(phase*3))+rand()*.054;
+  const tone=low(source,442+529*open-534*close,195)+
+   middle(source,2060-904*close,330)*1.5+high(source,3480-1110*close,412)*.92;
+  const env=smooth(u/.13)*(1-smooth((u-.57)/.41))*(.46+.5*open);
+  data[i]=Math.tanh(tone*.61)*env;
+  peak=Math.max(peak,Math.abs(data[i]));
  }
- if(cat)call(0,.78);else{call(0,.255,209);call(.344,.326,178);}
  for(let i=0;i<data.length;i++)data[i]*=.235/peak;
  return data;
 }
-const clips=new Map();
+const voices=new WeakMap();
 export function playVoice(audio,kind){
- if(!clips.has(kind))clips.set(kind,petSamples(kind));
- const clip=clips.get(kind),buffer=audio.createBuffer(1,clip.length,sampleRate);
- buffer.getChannelData(0).set(clip);
- const node=audio.createBufferSource();node.buffer=buffer;
- node.playbackRate.value=.966+Math.random()*.069;node.connect(audio.destination);
- node.onended=()=>node.disconnect();node.start();
+ let state=voices.get(audio);
+ if(!state){state={buffers:new Map(),last:-1,current:null};voices.set(audio,state);}
+ // A double greeting, followed by different short calls without overlapping tails.
+ const dog=kind==='dog';
+ const variant=dog?(state.last<0?0:(state.last+1+Math.floor(Math.random()*5))%6):-1;
+ if(dog)state.last=variant;
+ if(!state.buffers.has(variant)){
+  const clip=petSamples(kind,variant),buffer=audio.createBuffer(1,clip.length,dog?22050:sampleRate);
+  buffer.getChannelData(0).set(clip);state.buffers.set(variant,buffer);
+ }
+ const node=audio.createBufferSource();node.buffer=state.buffers.get(variant);
+ node.playbackRate.value=dog?.982+Math.random()*.058:.966+Math.random()*.069;
+ node.connect(audio.destination);
+ if(dog){
+  if(state.current&&audio.currentTime-state.start<.23){node.disconnect();return;}
+  state.current?.stop?.();state.current=node;state.start=audio.currentTime;
+ }
+ node.onended=()=>{if(state.current===node)state.current=null;node.disconnect();};
+ node.start();
 }

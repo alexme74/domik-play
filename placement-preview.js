@@ -1,5 +1,5 @@
-import {isVehicle,VEHICLES} from './buggy.js?v=admin1';
-import { applyPiece } from './model.js?v=admin1';
+import {isVehicle,VEHICLES} from './buggy.js?v=cabin1';
+import { applyPiece } from './model.js?v=cabin1';
 import { NATURE_BY_TYPE } from './nature.js';
 import { getDiningLayout, getDiningNeighbors } from './dining-table.js';
 import { PATH_BY_TYPE } from './paths.js';

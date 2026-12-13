@@ -1,5 +1,5 @@
-import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=admin1';
-import { checkedRuntime, checkedWorld } from './world-library.js?v=admin1';
+import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=cabin1';
+import { checkedRuntime, checkedWorld } from './world-library.js?v=cabin1';
 
 export const api='https://functions.yandexcloud.net/d4ege8gmc71f6clpe67v';
 export const mirror='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
@@ -169,13 +169,14 @@ export async function sharedSession({info,keys,world},character,storage){
  if(character)runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
  let revision=info.revision, sent=JSON.stringify(world), savedPlayer=saved&&!character?JSON.stringify(runtime):null;
  let pending=null,working=null,conflict=null,guestEnabled=!!info.guestEnabled,unconfirmed=null;
+ let sending=null,retry=null,delay=1000;
  const events=new EventTarget();
  function signal(message,error=false){
   events.dispatchEvent(new CustomEvent('status',{detail:{message,error}}));
  }
  async function drain(){
   while(pending){
-   const state=pending;pending=null;
+   const state=sending=pending;pending=null;
    const player=JSON.stringify(state.runtime);
    if(savedPlayer!==player){
     try{
@@ -209,30 +210,43 @@ export async function sharedSession({info,keys,world},character,storage){
   }
  }
  function flush(){
+  clearTimeout(retry);retry=null;
   if(!working){
-   working=drain().then(()=>signal('Сохранено'),err=>{
+   working=drain().then(()=>{
+    delay=1000;
+    signal('Сохранено');
+   },err=>{
     if(err.status===409)conflict=err;
+    if(err.offline||err.status===429){
+     // Keep only the newest edit while offline. Reconcile a lost response
+     // against the server before trying to advance the revision again.
+     pending??=sending;
+     retry=setTimeout(()=>flush().catch(()=>{}),delay);
+     retry.unref?.();
+     delay=Math.min(8000,delay*2);
+    }
     signal(err.message,true);throw err;
-   }).finally(()=>{working=null;});
+   }).finally(()=>{sending=null;working=null;});
   }
-  return working;
+  // Also drain edits queued as a write or a guest-access change completes.
+  return working.then(()=>pending?flush():undefined);
  }
  async function setGuestAccess(enabled){
-  while(working)await working;
+  while(working||pending)await flush();
   if(conflict)throw conflict;
   const change=async()=>{
    const snapshot=enabled?await guestSnapshot(JSON.parse(sent)):null;
    const result=await request('/access',{id:info.id,proof:keys.proof,revision,snapshot});
    guestEnabled=result.guestEnabled;
   };
-  working=change().finally(drain).finally(()=>{working=null;});
+  working=change().finally(()=>{working=null;if(pending)flush().catch(()=>{});});
   return working;
  }
  return {events,flush,setGuestAccess,room:room(info.id,revision,keys.proof),get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
   saveSession(id,map,values){
    if(id!==info.id)throw new Error('Другой мир.');
    pending={world:structuredClone(map),runtime:{...values}};
-   signal('Сохранение…');flush().catch(()=>{});
+   if(!retry){signal('Сохранение…');flush().catch(()=>{});}
   }
  };
 }

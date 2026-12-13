@@ -1,7 +1,7 @@
 import {plantWildflowers} from './meadow.js';
 import * as THREE from './vendor/three.module.js';
 import { addNatureVisual } from './nature.js';
-import { createExpansionForest } from './expansion-forest.js?v=ride2';
+import { createExpansionForest } from './expansion-forest.js?v=cabin1';
 import { forestTrailX as pathCenter } from './trails-model.js';
 import { POND, isInPond } from './pond.js';
 
@@ -113,7 +113,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
    t.group.visible=!hidden;
   }
  }
- return {group,pond,canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
+ return {group,pond,trees:()=>[...trees.filter(t=>!t.removed),...extra.trees()],canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
   editableObjects:()=>[...plants.filter(p=>p.group.visible).map(p=>p.group),...extra.editableObjects()],
   getPlant:id=>plantById.get(id)?.group||extra.getPlant(id)};
 }
