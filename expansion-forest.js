@@ -21,7 +21,7 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
  function addTile(cx,cz){
   const origin=tileOrigin(cx,cz),group=new THREE.Group();group.name=`expansion:${cx},${cz}`;group.userData={kind:'expansion',cx,cz};parent.add(group);
   sharedBox(group,origin.x+TILE_SIZE/2,-.5,origin.z+TILE_SIZE/2,TILE_SIZE,1,TILE_SIZE,'#698768');
-  sharedBox(group,origin.x+TILE_SIZE/2,-.025,origin.z+TILE_SIZE/2,TILE_SIZE,.06,TILE_SIZE,'#7ea16b');
+  sharedBox(group,origin.x+TILE_SIZE/2,-.025,origin.z+TILE_SIZE/2,TILE_SIZE,.06,TILE_SIZE,'#90bc53');
   const records=[];
   for(const item of generateTileNature(cx,cz)){
    const meta=NATURE_BY_TYPE[item.type];if(!meta)continue;

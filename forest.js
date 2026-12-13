@@ -1,6 +1,7 @@
+import {plantWildflowers} from './meadow.js';
 import * as THREE from './vendor/three.module.js';
 import { addNatureVisual } from './nature.js';
-import { createExpansionForest } from './expansion-forest.js';
+import { createExpansionForest } from './expansion-forest.js?v=summer1';
 import { forestTrailX as pathCenter } from './trails-model.js';
 import { POND, isInPond } from './pond.js';
 
@@ -9,15 +10,15 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
  const extra=createExpansionForest({THREE,parent:group,box,blob,cylinder,mat});
  const size=max-min,center=(min+max)/2;
  box(group,center,-.5,center,size+1,1,size+1,'#698768');
- box(group,center,-.025,center,size,.06,size,'#7ea16b');
- const distant=new THREE.Mesh(new THREE.PlaneGeometry(10000,10000),mat('#719980'));distant.rotation.x=-Math.PI/2;distant.position.set(center,-1.02,center);distant.receiveShadow=true;scene.add(distant);
+ box(group,center,-.025,center,size,.06,size,'#90bc53');
+ const distant=new THREE.Mesh(new THREE.PlaneGeometry(10000,10000),mat('#6fba94'));distant.rotation.x=-Math.PI/2;distant.position.set(center,-1.02,center);distant.receiveShadow=true;scene.add(distant);
  let seed=81471;const rnd=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
  const trees=[],bushes=[],rocks=[],mushrooms=[],lights=[],fireflies=[];
  const trunkGeometry=new THREE.CylinderGeometry(.1,.19,1,7);
- const pineGeometry=new THREE.ConeGeometry(1,1,7);
+ const pineGeometry=new THREE.LatheGeometry([[0,-.48],[.82,-.5],[.96,-.46],[1,-.39],[.96,-.31],[.59,-.05],[.24,.31],[.09,.46],[0,.50]].map(([r,y])=>new THREE.Vector2(r,y)),12);
  const leafGeometry=new THREE.IcosahedronGeometry(1,1);
  const trunkMaterial=mat('#695741'),barkMaterial=mat('#d5d9bd');
- const greens=['#416b50','#547b54','#638559','#779461'].map(c=>mat(c));
+ const greens=['#247d62','#3d9967','#66ae50','#9acb49'].map(c=>mat(c));
  function addRock(x,z,r,color,scale){
   const rock=new THREE.Group();rock.position.set(x,0,z);group.add(rock);blob(rock,0,r*.45,0,r,color,scale);
   const id=`rock:${rocks.length}`;rock.name=id;rock.userData={kind:'nature',piece:{natureId:id,type:'rock',x,z,rotation:0,scale:r/.36}};
@@ -51,7 +52,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
   if(Math.abs(x-pathCenter(z))<1.8&&z>10)continue;
   const r=.13+rnd()*.35;addRock(x,z,r,i%3?'#849572':'#9fa390',[1.35,.68,1]);
  }
- const pondMesh=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshStandardMaterial({color:'#62a9ac',roughness:.22,metalness:.25,transparent:true,opacity:.85}));
+ const pondMesh=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshStandardMaterial({color:'#2ac8d6',roughness:.22,metalness:.25,transparent:true,opacity:.85}));
  pondMesh.rotation.x=-Math.PI/2;pondMesh.position.set(pond.x,.027,pond.z);pondMesh.scale.set(pond.rx,pond.rz,1);group.add(pondMesh);
  for(let i=0;i<24;i++){const a=i/24*Math.PI*2;addRock(pond.x+Math.cos(a)*pond.rx,pond.z+Math.sin(a)*pond.rz,.3,'#9da48b',[1.3,.5,1]);}
  // Mushrooms, fallen logs and warm trail lanterns.
@@ -90,12 +91,13 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
   b.name=id;b.userData={kind:'nature',piece:{natureId:id,type,x,z,rotation:0}};
   bushes.push({id,group:b,x,z,r:.35,canopy:.55,removed:false,hiddenByFloor:false});
  }
+ const refreshFlowers=plantWildflowers(group,trees);
  const plants=[...trees,...bushes,...rocks,...mushrooms],plantById=new Map(plants.map(p=>[p.id,p]));
  const removedIds=new Set();
  const floorSet=new Set();
  function syncRemoval(p){p.removed=removedIds.has(p.id)||p.hiddenByFloor;p.group.visible=!p.removed;}
- function setFloors(floors){extra.setFloors(floors);floorSet.clear();floors.forEach(f=>floorSet.add(`${f.x},${f.z}`));for(const p of plants){p.hiddenByFloor=false;for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)if(floorSet.has(`${Math.floor(p.x)+dx},${Math.floor(p.z)+dz}`))p.hiddenByFloor=true;syncRemoval(p);}}
- function setRemoved(ids=[]){extra.setRemoved(ids);removedIds.clear();for(const id of ids)if(plantById.has(id))removedIds.add(id);plants.forEach(syncRemoval);}
+ function setFloors(floors){extra.setFloors(floors);floorSet.clear();floors.forEach(f=>floorSet.add(`${f.x},${f.z}`));for(const p of plants){p.hiddenByFloor=false;for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)if(floorSet.has(`${Math.floor(p.x)+dx},${Math.floor(p.z)+dz}`))p.hiddenByFloor=true;syncRemoval(p);}refreshFlowers();}
+ function setRemoved(ids=[]){extra.setRemoved(ids);removedIds.clear();for(const id of ids)if(plantById.has(id))removedIds.add(id);plants.forEach(syncRemoval);refreshFlowers();}
  function canTraverse(x,z,r=.18){if(isInPond(x,z,r))return false;if(floorSet.has(`${Math.floor(x)},${Math.floor(z)}`))return true;return extra.canTraverse(x,z,r)&&!plants.some(p=>!p.removed&&Math.hypot(x-p.x,z-p.z)<p.r+r);}
  function update({night,time,camera,player,playing}){
   extra.update({camera,player,playing});

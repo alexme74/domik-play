@@ -1,9 +1,10 @@
 import * as THREE from './vendor/three.module.js';
-import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js';
+import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=summer1';
+import {createFabric} from './tailor.js';
 import {GADGETS,addGadgetVisual} from './gadgets.js';
 import {createSmoothAvatarPrimitives} from './avatar-geometry.js';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js';
-import {addAvatarFace} from './avatar-face.js';
+import {addAvatarFace} from './avatar-face.js?v=summer1';
 
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
@@ -37,14 +38,43 @@ export function createAvatar({scene,appearance}){
  S(hats.beanie,0,.88,.005,.18,'#648375',[1,.75,1],'hat');C(hats.beanie,0,.85,0,.182,.182,.065,'#648375','hat');S(hats.beanie,0,1.02,0,.055,'#eee1bf');
  C(hats.wide,0,.88,.005,.14,.17,.15,'#648375','hat');C(hats.wide,0,.82,0,.28,.28,.035,'#648375','hat',20);
  const head=new THREE.Group();head.name='avatar-head';head.position.y=.49;
- head.scale.setScalar(1+youth*.17);
+ const puff=hats.beanie.children.at(-1);
+ const animalHats={};
+ for(const name of ['fox','panda','bunny','frog','bear']){
+  const group=new THREE.Group();animalHats[name]=group;group.name=name+'-ears';hats.beanie.add(group);
+  for(const side of [-1,1]){
+   if(name==='fox'){
+    const ear=C(group,side*.124,.981,0,.007,.075,.145,'#ed5e26',null,12);ear.rotation.z=-side*.23;ear.scale.z=.66;
+    const inside=C(group,side*.124,.981,-.021,.002,.052,.102,'#fff0cb',null,12);inside.rotation.z=-side*.23;inside.scale.z=.52;
+   }else if(name==='bunny'){
+    for(const [z,w,h,col] of [[0,.052,.145,'#b79af6'],[-.028,.03,.108,'#ffd1ca']]){
+     const ear=S(group,side*.09,1.058,z,1,col,[w,h,.034]);ear.rotation.z=-side*.25;
+    }
+   }else if(name==='frog'){
+    S(group,side*.093,.985,-.045,.062,'#a6d841');S(group,side*.093,.993,-.081,.041,'#fffce4');S(group,side*.093,.996,-.107,.023,'#1a3e49');
+   }else{
+    S(group,side*.137,.974,0,.069,name==='panda'?'#243146':'#aa5935',[1,1,.6]);
+    S(group,side*.137,.974,-.031,.039,name==='panda'?'#536378':'#fcc098',[1,1,.5]);
+   }
+  }
+ }
+ head.scale.set(1.12+youth*.17,1+youth*.17,1.03+youth*.15);
  head.scale.x/=body.scale.x;
  for(const part of body.children.slice(headPartsStart)){head.add(part);part.position.y-=.49;}body.add(head);
  const backpack=new THREE.Group();backpack.name='backpack';body.add(backpack);
  B(backpack,0,.21,.19,.29,.35,.15,'#587b69');B(backpack,0,.16,.275,.22,.19,.045,'#4e705e');B(backpack,0,.23,.301,.18,.012,.008,'#d2b17c');for(const x of [-.115,.115])B(backpack,x,.3,-.14,.045,.28,.025,'#c27d3a');
  const hood=S(body,0,.43,.125,.16,'#db9950',[1.25,.65,.65],'top');hood.name='hood';
  const coat=C(body,0,-.04,0,.192,.222,.3,'#db9950','top',32);coat.scale.z=.72;coat.name='coat-hem';const coatScaleY=coat.scale.y;
- const skirt=C(body,0,-.075,0,.19,.31,.34,'#db9950','top');skirt.name='dress-skirt';
+ const skirt=C(body,0,-.075,0,.19,.29,.34,'#db9950','top',32);skirt.name='dress-skirt';
+ const fabric=createFabric(THREE,torso,skirt);
+ const sash=new THREE.Group();body.add(sash);const belt=C(sash,0,.088,0,.19,.197,.047,'#fff0cc','accent');belt.scale.z=.8;
+ for(const side of [-1,1])S(sash,side*.039,.09,-.156,.04,'#fff0cc',[1.25,.91,.61],'accent');
+ S(sash,0,.09,-.167,.022,'#ffe3af');
+ const ties=new THREE.Group();body.add(ties);
+ for(const s of [-1,1]){
+  const cord=C(ties,s*.07,.353,-.14,.004,.004,.112,'#ffefcc');cord.rotation.z=s*.18;
+  S(ties,s*.08,.296,-.14,.01,'#efb645',[1,1.6,1]);
+ }
  const zipCurve=new THREE.CatmullRomCurve3(torsoProfile.slice(3,-1).map(([r,y])=>new THREE.Vector3(0,y,-r*.69-.003)));
  const zipper=new THREE.Mesh(new THREE.TubeGeometry(zipCurve,32,.0045,8,false),new THREE.MeshStandardMaterial({color:'#eee6d5'}));body.add(zipper);
  const collar=new THREE.Group();collar.name='shirt-collar';body.add(collar);
@@ -54,8 +84,8 @@ export function createAvatar({scene,appearance}){
  const lapels=new THREE.Group();body.add(lapels);B(lapels,0,.34,-.14,.14,.20,.017,'#eee6d5');
  for(const side of [-1,1]){const l=B(lapels,side*.07,.3,-.155,.06,.21,.015,'#db9950','top');l.rotation.z=-side*.36;const bow=B(lapels,side*.035,.40,-.16,.065,.035,.035,'#a16659','accent');bow.rotation.z=side*.2;}
  const straps=new THREE.Group();body.add(straps);B(straps,0,.10,-.14,.29,.24,.035,'#3c5c56','bottom');for(const x of [-.115,.115])B(straps,x,.32,-.145,.055,.29,.025,'#3c5c56','bottom');
- const stripes=new THREE.Group();body.add(stripes);for(const y of [.08,.16,.24,.32])B(stripes,0,y,-.132,.37,.025,.009,'#426980','accent');
- const trim=new THREE.Group();body.add(trim);for(const x of [-.16,.16])B(trim,x,.22,-.132,.025,.40,.009,'#eee6d5','accent');
+ const trim=new THREE.Group();body.add(trim);
+ for(const side of [-1,1])S(trim,side*.165,.201,-.074,.012,'#eee6d5',[.98,13,.88],'accent');
  const pajamaDetails=new THREE.Group();body.add(pajamaDetails);for(const y of [.12,.22,.32])S(pajamaDetails,0,y,-.139,.012,'#f4e6c8');B(pajamaDetails,.10,.27,-.14,.09,.085,.018,'#eee6d5','accent');
  const scarf=new THREE.Group();body.add(scarf);C(scarf,0,.48,0,.115,.115,.075,'#c78c66','accent');B(scarf,.10,.33,-.15,.09,.30,.05,'#c78c66','accent');
  const seams=[],folds=[];
@@ -73,17 +103,23 @@ export function createAvatar({scene,appearance}){
   S(arm,0,-.006,0,.078,'#db9950',[1,.94,1],'top');
   S(arm,0,-.095,0,.066,skin,[1,1.75,.97]);const sleeve=C(arm,0,-.095,0,.077,.068,.20,'#db9950','top');
   const elbow=new THREE.Group();elbow.name=side<0?'left-elbow':'right-elbow';elbow.position.y=-.22;arm.add(elbow);S(elbow,0,0,0,.054,skin,[1,1,.95]);C(elbow,0,-.085,0,.056,.043,.18,skin);const cuff=C(elbow,0,-.075,0,.065,.055,.17,'#db9950','top');
-  const wrist=C(elbow,0,-.151,0,.056,.058,.028,'#db9950','top');wrist.name=side<0?'left-cuff':'right-cuff';
+  const wrist=C(elbow,0,-.151,0,.059,.058,.035,'#db9950','accent');wrist.name=side<0?'left-cuff':'right-cuff';
+  const bands=new THREE.Group();arm.add(bands);
+  for(const [height,thickness] of [[-.12,.022],[-.09,.009]])C(bands,0,height,0,.076,.075,thickness,'#ffe7bf','accent');
   S(elbow,0,-.205,0,.052,skin,[.8,1,.7]);
   for(let finger=0;finger<4;finger++){const x=(finger-1.5)*.018;S(elbow,x,-.259+(finger===0||finger===3?.006:0),-.005,.009,skin,[1,2.8,.9]);}
   const thumb=S(elbow,side*.043,-.22,-.02,.027,skin,[.6,1,.65]);thumb.rotation.z=side*.4;
   const joint=S(elbow,0,.011,0,.066,'#db9950',[1,1.09,1],'top');
-  arms.push({arm,elbow,sleeve,cuff,wrist,joint,sleeveScaleY:sleeve.scale.y});
+  arms.push({arm,elbow,sleeve,cuff,wrist,joint,bands,sleeveScaleY:sleeve.scale.y});
   const leg=new THREE.Group();leg.name=side<0?'left-thigh':'right-thigh';leg.position.set(side*.10,0,0);rig.add(leg);const thigh=C(leg,0,-.115,0,.084,.071,.23,'#3c5c56','bottom');thigh.scale.z=1.12;
   const knee=new THREE.Group();knee.name=side<0?'left-knee':'right-knee';knee.position.y=-.23;leg.add(knee);S(knee,0,0,-.005,.066,skin,[.95,1,1.1]);C(knee,0,-.11,0,.064,.052,.22,skin);const trouser=C(knee,0,-.105,0,.074,.064,.22,'#3c5c56','bottom');trouser.scale.z=1.12;
   const boot=C(knee,0,-.185,-.012,.08,.079,.11,'#e9d9bd','shoes');
   S(knee,0,-.265,-.055,.10,'#e9d9bd',[.9,.6,1.45],'shoes');B(knee,0,-.322,-.05,.17,.025,.28,'#7e725d');S(knee,0,-.28,-.121,.064,'#e9d9bd',[1.25,.55,1.05],'shoes');
-  const lace=new THREE.Group();knee.add(lace);for(const z of [-.10,-.065,-.03])B(lace,0,-.225,z,.105,.008,.009,'#f1e7ce');legs.push({leg,knee,trouser,boot,lace});
+  const lace=new THREE.Group();knee.add(lace);
+  B(lace,0,-.307,-.054,.178,.029,.291,'#fff3d9');
+  for(const z of [-.115,-.091,-.068])B(lace,0,-.212,z,.097,.013,.013,'#fff6df');
+  for(const z of [-.04,-.008]){const line=B(lace,side*.09,-.262,z,.01,.052,.015,'#fff6df','accent');line.rotation.x=.48;}
+  legs.push({leg,knee,trouser,boot,lace});
  }
  const held=new THREE.Group();held.name='held-item';held.position.set(.005,-.225,-.025);arms[1].elbow.add(held);
  const heldItems={};
@@ -188,7 +224,12 @@ export function createAvatar({scene,appearance}){
   for(const fold of folds)fold.material.color.set(outfit.top).multiplyScalar(.93);
   updateAccessories(outfit);
   hood.visible=outfit.style==='hoodie';coat.visible=outfit.style==='coat';skirt.visible=outfit.style==='dress';
-  zipper.visible=['jacket','coat','hoodie'].includes(outfit.style);lapels.visible=outfit.style==='suit';straps.visible=outfit.style==='overalls';stripes.visible=outfit.style==='stripes';trim.visible=outfit.style==='sport';pajamaDetails.visible=outfit.style==='pajamas';scarf.visible=!!outfit.scarf;
+  fabric(outfit);sash.visible=skirt.visible;ties.visible=hood.visible;
+  for(const [name,group] of Object.entries(animalHats))group.visible=outfit.mascot===name;
+  puff.visible=!outfit.mascot;
+  zipper.visible=['jacket','coat'].includes(outfit.style)&&!outfit.mascot;lapels.visible=outfit.style==='suit';straps.visible=outfit.style==='overalls';trim.visible=outfit.style==='sport';pajamaDetails.visible=outfit.style==='pajamas';scarf.visible=!!outfit.scarf;
+  for(const m of seams)m.visible=zipper.visible;
+  for(const a of arms)a.bands.visible=['sport','hoodie','tee','stripes','jacket','sweater'].includes(outfit.style);
   collar.visible=['jacket','coat','suit','pajamas'].includes(outfit.style);neckRib.visible=!collar.visible;
   if(outfit.scarf)scarf.traverse(part=>{if(part.isMesh)part.material.color.set(outfit.scarf);});
   const shortSleeves=['tee','sport','dress','overalls'].includes(outfit.style);

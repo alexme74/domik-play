@@ -1,6 +1,7 @@
-import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js';
+import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=summer1';
 import {FISH} from './fishing-model.js';
-import {OUTFITS,normalizeOutfit} from './wardrobe.js';
+import {OUTFITS,normalizeOutfit} from './wardrobe.js?v=summer1';
+import {shirtIcon} from './tailor.js';
 import {GADGETS} from './gadgets.js';
 
 export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
@@ -127,7 +128,7 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
    tabs.replaceChildren(...categories.map(c=>{const b=button(c,()=>{category=c;draw();});b.setAttribute('aria-pressed',String(category===c));return b;}));
    grid.replaceChildren(...OUTFITS.filter(o=>category==='Все'||o.category===category).map(o=>{
     const b=button('',()=>{life={...life,outfit:normalizeOutfit(o.id)};persist();onGesture?.('change');draw();});b.setAttribute('aria-pressed',String(life.outfit===o.id));
-    const swatches=document.createElement('span');swatches.className='outfit-swatches';for(const color of [o.top,o.bottom,o.shoes]){const dot=document.createElement('i');dot.style.backgroundColor=typeof color==='string'?color:'#849783';swatches.append(dot);}
+    const swatches=document.createElement('span');swatches.className='outfit-sample';swatches.innerHTML=shirtIcon(o);
     const name=document.createElement('span');name.textContent=o.label;b.append(swatches,name);return b;
    }));
    selected.textContent=OUTFITS.find(o=>o.id===life.outfit)?.label||'';renderOutfit(life.outfit,canvas);

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js';
+import {createAvatar} from './avatar.js?v=summer1';
 
 const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg>';
 const actions={wave:['Помахать','👋','машет тебе'],heart:['Улыбнуться','💚','улыбается тебе'],five:['Дать пять','✋','предлагает дать пять'],accept:['Ответить','🙌','даёт тебе пять!']};
@@ -123,6 +123,8 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   scene.remove(peer.avatar.group);peer.label.remove();peers.delete(id);
   peer.avatar.group.traverse(mesh=>{
    if(!mesh.isMesh)return;
+   if(mesh.userData.ownedGeometry)mesh.geometry.dispose();
+   if(mesh.userData.ownedMaterial)mesh.material.map?.dispose();
    if(mesh.userData.ownedMaterial||mesh.geometry.type==='TubeGeometry'||mesh.geometry.type==='LatheGeometry')mesh.material.dispose();
    if(mesh.geometry.type==='TubeGeometry'||mesh.geometry.type==='LatheGeometry')mesh.geometry.dispose();
   });

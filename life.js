@@ -1,4 +1,4 @@
-import { DEFAULT_OUTFIT, normalizeOutfit } from './wardrobe.js';
+import { DEFAULT_OUTFIT, normalizeOutfit } from './wardrobe.js?v=summer1';
 import { normalizeAppearance } from './appearance.js';
 import { GADGETS } from './gadgets.js';
 import { FISH } from './fishing-model.js';

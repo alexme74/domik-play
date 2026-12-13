@@ -3,8 +3,8 @@ import { HAIR_COLORS, SKIN_TONES, EYE_COLORS } from './appearance.js';
 
 const shade = (base, color, weight) => '#' + new THREE.Color(base).lerp(new THREE.Color(color), weight).getHexString();
 const eyeProfiles = {
-  almond: [.030, .015, .05], round: [.026, .022, 0],
-  narrow: [.031, .010, .03], lifted: [.031, .014, .27],
+  almond: [.034, .020, .05], round: [.030, .026, 0],
+  narrow: [.034, .013, .03], lifted: [.033, .018, .23],
 };
 
 // Local coordinates use the same neck pivot and forward direction as the game rig.
@@ -36,12 +36,13 @@ export function addAvatarFace(body, S, look) {
     body.add(eye);
     const white=S(eye,0,0,0,1,'#fffaf1',[width,height,.009]);
     white.name='eye-white';
-    const r=Math.min(height*.97,.016);
-    S(eye,0,0,-.0075,1,'#392d29',[.014,r,.0035]);
-    const iris=S(eye,0,0,-.009,1,EYE_COLORS[look.eyeColor][1],[.0124,r*.91,.0036]);
+    const r=Math.min(height*.97,.021);
+    S(eye,0,0,-.0075,1,'#392d29',[.018,r,.0035]);
+    const iris=S(eye,0,0,-.009,1,EYE_COLORS[look.eyeColor][1],[.016,r*.91,.0036]);
     iris.name='iris';
-    S(eye,0,0,-.012,1,'#242229',[.006,r*.66,.0022]);
-    S(eye,.0045,r*.44,-.014,.0034,'#ffffff');
+    S(eye,0,0,-.012,1,'#242229',[.009,r*.71,.0022]);
+    S(eye,.006,r*.44,-.014,.0046,'#ffffff');
+    S(eye,-.006,-r*.46,-.014,.0021,'#ffeed9');
     const lid=Array.from({length:7},(_,i)=>{
       const ratio=i/3-1;
       return [x+side*width*ratio,y+height*Math.sqrt(Math.max(0,1-ratio*ratio))+tilt*ratio*width,.002];
@@ -60,7 +61,7 @@ export function addAvatarFace(body, S, look) {
   S(body,0,.692,-.145,.018,skin,[.72,1.32,.75]);
   S(body,0,.674,-.156,.019,shade(skin,'#b05d3d',.11),[.96,.68,1-young*.25]);
   for(const side of [-1,1])S(body,side*.009,.666,-.165,.004,shadow,[1,.55,1]);
-  line([[-.032,.636],[-.017,.630],[0,.629],[.017,.630],[.032,.636]],.0035,lips);
+  line([[-.038,.642],[-.017,.630],[0,.627],[.017,.630],[.038,.642]],.0042,lips);
   line([[-.016,.625],[0,.623],[.016,.625]],.0031,shade(skin,lips,.55));
   return addHair(body,S,look.hair,hair,radiusX,radiusY,mature);
 }

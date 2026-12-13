@@ -1,6 +1,16 @@
 export const DEFAULT_OUTFIT='forest-explorer';
 // Saved games keep an id, not a mutable copy of these visual definitions.
 const presets=[
+ ['fox-club','Хитрый лис','Зверята','#ff8541','#30637b','#f97935','hoodie','#f57231','beanie','sneakers',{accent:'#fff0c9',mascot:'fox'}],
+ ['panda-club','Панда','Зверята','#f6f4e7','#283b51','#283b51','hoodie','#faf5e5','beanie','sneakers',{accent:'#354557',mascot:'panda'}],
+ ['bunny-club','Зайка','Зверята','#b9a3f6','#66539f','#feefeb','hoodie','#b79af6','beanie','sneakers',{accent:'#ffd9e3',mascot:'bunny'}],
+ ['frog-club','Лягушонок','Зверята','#aadb4f','#25645f','#fcd055','coat','#a6d841','beanie','boots',{accent:'#fbffba',mascot:'frog'}],
+ ['bear-club','Медвежонок','Зверята','#fdba5c','#765540','#fcf1cf','hoodie','#cb8352','beanie','boots',{accent:'#96532f',mascot:'bear'}],
+ ['space-crew','Космический клуб','Приключения','#5447a4','#2b326b','#58e0de','hoodie','#5475d2','cap','sneakers',{accent:'#65e9ec',motif:'planet'}],
+ ['sun-daisy','Ромашки','Приключения','#3abcb6','#157a92','#ffcb51','dress','#f7cf73','wide','slippers',{accent:'#ffcb51',motif:'flower'}],
+ ['thunder-club','Молния','Приключения','#2c6ed4','#142c65','#fc6b49','sport','#ec4d41','cap','sneakers',{accent:'#ffce4a',motif:'bolt',shorts:true}],
+ ['coral-trail','Коралловый поход','Приключения','#f75167','#3c5374','#855433','jacket','#ffbd42','cap','boots',{accent:'#ffcc62',backpack:true}],
+ ['rainbow-day','Радуга','Приключения','#57c7e1','#375c91','#fef2da','tee',null,null,'sneakers',{accent:'#fa8798',motif:'rainbow'}],
  ['forest-explorer','Лесной исследователь','На прогулку','#db9950','#3c5c56','#e9d9bd','jacket','#648375','cap','boots',{backpack:true}],
  ['pine-ranger','Лесничий','На прогулку','#668267','#6e604b','#644c3f','jacket','#aa9069','wide','boots',{backpack:true}],
  ['rainy-day','Жёлтый дождевик','На прогулку','#e7bc4e','#4b657b','#547164','coat','#e7bc4e','beanie','boots'],
@@ -9,7 +19,7 @@ const presets=[
  ['berry-hike','За ягодами','На прогулку','#b76a85','#6f815e','#b9a27b','hoodie','#d3ac87','cap','boots',{backpack:true}],
  ['cream-knit','Молочный свитер','На каждый день','#eee1bf','#5a7894','#c79b72','sweater'],
  ['sea-stripes','Полосатая тельняшка','На каждый день','#e6e3cc','#45627e','#d9e6de','stripes',null,null,'sneakers',{accent:'#517c94'}],
- ['mint-hoodie','Мятное худи','На каждый день','#83b8a7','#575c6a','#f2e8d2','hoodie'],
+ ['mint-hoodie','Мятное худи','На каждый день','#2bbda1','#395277','#fff0c9','hoodie',null,null,'sneakers',{accent:'#ffcc5f',motif:'mountain'}],
  ['plum-hoodie','Сливовое худи','На каждый день','#987494','#424b64','#dfb99e','hoodie','#8d6d86','cap'],
  ['denim-overalls','Джинсовый комбинезон','На каждый день','#e8bb81','#587c9b','#a47759','overalls',null,null,'boots'],
  ['red-tee','Красная футболка','На каждый день','#c96959','#6b807b','#e6e0c9','tee'],

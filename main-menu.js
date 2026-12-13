@@ -1,7 +1,9 @@
+import {wordmark,mapStamp} from './story-art.js';
 import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js';
 import { countPieces } from './model.js';
 
 const ICONS = {
+ key: '<circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-4 4 3 3m-1-5 3 3"/>',
  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
  refresh: '<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>',
  play: '<path d="m9 5 11 7-11 7Z"/>',
@@ -57,29 +59,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  menu.setAttribute('aria-labelledby', 'main-menu-title');
  const layout = element('div', 'main-menu-layout');
  const intro = element('div', 'main-menu-intro');
- const brand = element('div', 'main-menu-brand');
- const brandMark = element('span', 'main-menu-mark'); brandMark.append(icon('house'));
- brand.append(brandMark, element('span', '', 'МЕСТО, КОТОРОЕ ТЫ СОЗДАЁШЬ'));
- const title = element('h1', 'main-menu-title', 'Домик'); title.id = 'main-menu-title';
- title.append(element('span', 'main-menu-title-dot', '.'));
- const tagline = element('p', 'main-menu-tagline', 'Твой дом. Твой лес. Твои истории.');
- const landscape = element('div', 'main-menu-landscape'); landscape.setAttribute('aria-hidden', 'true');
- landscape.innerHTML = `<svg viewBox="0 0 580 300" xmlns="http://www.w3.org/2000/svg">
-  <defs><linearGradient id="menu-ground" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b6c8a2"/><stop offset="1" stop-color="#91ad8c"/></linearGradient><linearGradient id="menu-pine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6f9278"/><stop offset="1" stop-color="#466d58"/></linearGradient></defs>
-  <circle cx="412" cy="54" r="31" fill="#f6e2b7"/><path d="M40 187Q160 85 278 150T540 176L540 251H40Z" fill="#dae1c7"/>
-  <ellipse cx="292" cy="231" rx="265" ry="56" fill="url(#menu-ground)"/><path d="M204 282c21-36 155-31 116-57-20-13-72-7-61-26" fill="none" stroke="#e8d9b5" stroke-width="17" stroke-linecap="round"/>
-  <g fill="#8a6d51"><path d="M91 124h8v103h-8ZM152 87h7v117h-7ZM452 83h8v132h-8ZM489 146h6v91h-6"/></g>
-  <g fill="url(#menu-pine)"><path d="m96 42-39 83h17l-25 53h94l-25-53h17Z"/><path d="m156 24-33 72h13l-21 53h81l-22-53h15Z"/><path d="m456 24-40 93h17l-25 57h96l-27-57h17Z"/><path d="m492 100-29 67h11l-20 45h76l-20-45h11Z"/></g>
-  <g fill="#a3bb8e"><circle cx="53" cy="223" r="18"/><circle cx="74" cy="227" r="13"/><circle cx="415" cy="223" r="16"/><circle cx="434" cy="224" r="13"/></g>
-  <path d="m230 179 66-37 67 37-67 40Z" fill="#6f8c6b" opacity=".3"/>
-  <path d="m239 151 55 31v44l-55-32Z" fill="#ead9b9"/><path d="m294 182 54-31v44l-54 31Z" fill="#cbb68f"/>
-  <path d="m222 154 51-55 45 26-24 62Z" fill="#bf785b"/><path d="m273 99 45 26 48 29-72 33Z" fill="#d98d68"/>
-  <path d="m249 167 17 10v20l-17-10Z" fill="#8fae9e" stroke="#fff3dc" stroke-width="4"/><path d="m314 185 19-11v30l-19 11Z" fill="#8f6d4c"/><path d="m319 189 9-5v12l-9 5Z" fill="#dbbe84"/>
-  <path d="m325 130 0-29 11-6v42" fill="#c4a385"/><path d="m325 101 11-6 6 3-11 7Z" fill="#ecd7b8"/>
-  <g fill="#efecd6"><ellipse cx="370" cy="231" rx="8" ry="3"/><ellipse cx="388" cy="240" rx="5" ry="2"/><ellipse cx="181" cy="240" rx="5" ry="2"/></g>
-  <g fill="#fff8e4"><circle cx="117" cy="236" r="2"/><circle cx="126" cy="245" r="2"/><circle cx="438" cy="251" r="2"/></g>
- </svg>`;
- const introCopy = element('p', 'main-menu-copy', 'Начни с лесной поляны, построй уютный дом и наполни его жизнью. К своим мирам всегда можно вернуться.');
+ const title = element('h1','main-menu-title');title.id='main-menu-title';title.setAttribute('aria-label','Домик');title.innerHTML=wordmark;
  const actionArea = element('div', 'main-menu-actions');
  const newButton = button('main-menu-primary', 'Новая игра', 'plus'); newButton.id = 'new-world';
  const importButton = button('main-menu-secondary', 'Загрузить карту', 'upload'); importButton.id = 'import-world';
@@ -112,7 +92,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  const file = element('input'); file.type = 'file'; file.accept = '.json,application/json'; file.id = 'main-menu-import-file'; file.hidden = true; file.setAttribute('aria-label', 'Выбрать сохранённую карту');
  const error = element('p', 'main-menu-error'); error.id = 'main-menu-error'; error.setAttribute('role', 'alert'); error.hidden = true;
  const status = element('p', 'main-menu-status'); status.setAttribute('role', 'status'); status.hidden = true;
- intro.append(brand, title, tagline, landscape, introCopy, actionArea, form, file, error, status);
+ intro.append(title, form, file, error, status);
 
  const savedSection = element('section', 'main-menu-saved'); savedSection.setAttribute('aria-labelledby', 'saved-worlds-title');
  const savedHeading = element('div', 'main-menu-saved-heading');
@@ -129,11 +109,11 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  savedHeading.append(savedHeadingText, worldCount);
  const list = element('div', 'main-menu-world-list'); list.id = 'saved-worlds';
  const saveNote = element('p', 'main-menu-save-note'); saveNote.append(icon('check'), element('span', '', 'Миры сохраняются автоматически и при выходе в меню — в этом браузере.'));
- if(online)saveNote.querySelector('span').textContent='Гуляйте вместе. Владелец строит, гости видят изменения сразу. Нажми G в мире, чтобы найти друзей.';
- savedSection.append(savedHeading, list, saveNote);
+ if(online)saveNote.querySelector('span').textContent='Строй свой дом или загляни в гости!';
+ savedSection.append(savedHeading, list, actionArea, saveNote);
  const connectivity=element('p','directory-status');
  connectivity.setAttribute('role','status');connectivity.hidden=true;
- if(online)savedSection.insertBefore(connectivity,list);
+ if(online)savedSection.insertBefore(connectivity,actionArea);
  function setConnection(message,alternate){
   connectivity.hidden=!message;
   connectivity.textContent=message||'';
@@ -143,8 +123,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   }
  }
  layout.append(intro, savedSection);
- const footer = element('footer', 'main-menu-footer'); footer.append(icon('leaf'), element('span', '', 'У большого уюта — маленькое начало'));
- menu.append(layout, footer); parent.append(menu);
+ menu.append(layout); parent.append(menu);
 
  let busy = false, formMode = 'create', pendingBackup = null, fileRead = 0, lastRefreshError = null, editor = null;
  let selected=null, enterWorld=null;
@@ -163,13 +142,13 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   finally { setBusy(false); }
  }
  function closeForm() {
-  fileRead++; pendingBackup = null; form.hidden = true; actionArea.hidden = false; clearError();
+  menu.classList.remove('choosing');fileRead++; pendingBackup = null; form.hidden = true; actionArea.hidden = false; clearError();
   editor?.destroy(); editor = null; menu.classList.remove('editing-character');
   visitInstead.hidden=true;selected=null;enterWorld=null;password.value='';menu.classList.remove('unlocking');
   nameInput.setCustomValidity('');
  }
  function openForm(mode, name, details) {
-  formMode = mode; form.hidden = false; actionArea.hidden = true;
+  menu.classList.add('choosing');menu.scrollTop=0;formMode = mode; form.hidden = false; actionArea.hidden = true;
   formTitle.textContent = mode === 'import' ? 'Карта готова' : mode==='unlock'?name:mode==='visitor'?'Твой персонаж':'Новый мир';
   formInfo.textContent = details || 'Новая лесная поляна для твоих идей. Остальные миры сохранятся.';
   submit.querySelector('span').textContent = mode === 'import' ? 'Добавить и играть' : mode==='unlock'?'Войти в мир':mode==='visitor'?'Начать игру':'Создать и играть';
@@ -235,7 +214,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   }
   worlds.forEach((world, index) => {
    const card = element('article', `main-menu-world${index === 0 ? ' main-menu-world-latest' : ''}`); card.dataset.worldId = world.id;
-   const badge = element('div', 'main-menu-world-icon'); badge.append(icon(world.shared?'lock':index === 0 ? 'house' : 'leaf'));
+   const badge = element('div', 'main-menu-world-icon');badge.innerHTML=mapStamp;
    const body = element('div', 'main-menu-world-body');
    const access=world.pending?'ОЖИДАЕТ СИНХРОНИЗАЦИИ':world.bundled?'ЕСТЬ КОПИЯ ДЛЯ ПРОГУЛКИ':world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ';
    if (index === 0||online) body.append(element('span', 'main-menu-world-latest-label', online?access:'ПОСЛЕДНИЙ МИР'));
@@ -250,9 +229,9 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    card.append(badge,body);
    if(world.guestEnabled){
     const choices=element('div','world-entry');
-    const guest=button('main-menu-world-play guest-play','Войти гостем','leaf');
+    const guest=button('main-menu-world-play guest-play','Войти гостем','play');
     guest.addEventListener('click',()=>visit(world));
-    play.className='main-menu-world-play main-menu-secondary';
+    play.className='main-menu-world-play main-menu-secondary';play.querySelector('svg').innerHTML=ICONS.key;
     play.querySelector('span').textContent='Владелец';
     play.setAttribute('aria-label','Владелец — '+world.name);
     choices.append(guest,play);card.append(choices);

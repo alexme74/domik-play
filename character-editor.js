@@ -1,5 +1,6 @@
 import {HAIR_STYLES,EYE_SHAPES,HAIR_COLORS,SKIN_TONES,EYE_COLORS,MIN_AGE,MAX_AGE,normalizeAppearance,randomAppearance} from './appearance.js';
-import {OUTFITS} from './wardrobe.js';
+import {OUTFITS} from './wardrobe.js?v=summer1';
+import {shirtIcon} from './tailor.js';
 
 const choices=options=>Object.entries(options).map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
 function palette(key,label,colors){
@@ -38,10 +39,29 @@ export function createCharacterEditor(form,before,{guest=false}={}){
  <div><label for="outfit">Одежда</label><div class="stepper"><button type="button" aria-label="Предыдущий наряд">‹</button><select id="outfit">${clothes()}</select><button type="button" aria-label="Следующий наряд">›</button></div></div>`;
  form.insertBefore(stage,before);form.insertBefore(fields,before);
  const age=fields.querySelector('#age'),outfit=fields.querySelector('#outfit'),canvas=stage.querySelector('canvas');
- outfit.value='mint-hoodie';
+ outfit.value='fox-club';
+ const tabs=document.createElement('div'),closet=document.createElement('div'),look=document.createElement('div');
+ tabs.className='style-tabs';look.className='look-controls';closet.className='closet';
+ tabs.innerHTML='<button type="button" aria-pressed="true">Внешность</button><button type="button" aria-pressed="false">Наряды</button>';
+ const outfitRow=outfit.closest('.stepper').parentElement;
+ outfitRow.className='outfit-row';
+ look.append(...Array.from(fields.children).filter(n=>n!==outfitRow));
+ closet.hidden=true;
+ fields.append(tabs,look,closet,outfitRow);
+ const samples=OUTFITS.map(o=>{
+  const sample=document.createElement('button');sample.type='button';sample.title=o.label;sample.dataset.style=o.id;
+  sample.innerHTML=shirtIcon(o);const label=document.createElement('span');label.textContent=o.label;sample.append(label);
+  sample.onclick=()=>{outfit.value=o.id;outfit.onchange();};closet.append(sample);return sample;
+ });
+ for(const [index,tab] of Array.from(tabs.children).entries())tab.onclick=()=>{
+  for(const b of tabs.children)b.setAttribute('aria-pressed',String(b===tab));
+  closet.hidden=index===0;look.hidden=index===1;portrait=false;rotation=0;render();
+  if(index===1){const current=samples[outfit.selectedIndex];closet.scrollTop=Math.max(0,current.offsetTop-closet.offsetTop-6);}
+ };
  let preview,portrait=false,rotation=0,drag,closed=false;
  const value=()=>({appearance:normalizeAppearance(appearance),outfit:outfit.value});
  function render(){
+  for(const b of samples)b.setAttribute('aria-pressed',String(b.dataset.style===outfit.value));
   stage.classList.toggle('portrait',portrait);
   for(const btn of stage.querySelectorAll('[data-zoom]'))btn.setAttribute('aria-pressed',String(portrait===(btn.dataset.zoom==='face')));
   for(const btn of fields.querySelectorAll('[data-choice]')){
@@ -89,7 +109,7 @@ export function createCharacterEditor(form,before,{guest=false}={}){
   shuffle.onclick();
  }
  render();
- import('./character-preview.js').then(({createCharacterPreview})=>{
+ import('./character-preview.js?v=summer1').then(({createCharacterPreview})=>{
   if(closed)return;
   preview=createCharacterPreview(canvas);render();
  }).catch(()=>{if(!closed){const note=document.createElement('span');note.textContent='Для просмотра нужен WebGL';stage.append(note);}});

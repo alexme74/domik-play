@@ -14,7 +14,7 @@ export function createDaylight({scene,hemi,sunlight,storageBackend,onStorageErro
   }
  }catch{}
  let brightness=buildMode==='night'?0:1;
- const daySky=new THREE.Color('#b9cdb9'),nightSky=new THREE.Color('#182b43'),sunColor=new THREE.Color('#fff1d4'),moonColor=new THREE.Color('#98b8e9');
+ const daySky=new THREE.Color('#86d9f8'),nightSky=new THREE.Color('#242950'),sunColor=new THREE.Color('#fff1d4'),moonColor=new THREE.Color('#8ea6fc');
  const houseLights=Array.from({length:4},()=>{const light=new THREE.PointLight('#ffd093',0,9,2);scene.add(light);return light;});
  let activeLights=0;
  function setFloors(floors){const spots=[];if(floors.length){const center=floors.reduce((p,f)=>({x:p.x+f.x,z:p.z+f.z}),{x:0,z:0});center.x=center.x/floors.length+.5;center.z=center.z/floors.length+.5;const first=floors.reduce((a,b)=>Math.hypot(a.x+.5-center.x,a.z+.5-center.z)<Math.hypot(b.x+.5-center.x,b.z+.5-center.z)?a:b);spots.push(first);for(const f of floors){if(spots.length>=4)break;if(spots.every(p=>Math.hypot(p.x-f.x,p.z-f.z)>6))spots.push(f);}}activeLights=spots.length;houseLights.forEach((l,i)=>{if(spots[i])l.position.set(spots[i].x+.5,2.12,spots[i].z+.5);else l.intensity=0;});}
@@ -48,8 +48,8 @@ export function createDaylight({scene,hemi,sunlight,storageBackend,onStorageErro
   const night=1-brightness;
   scene.background.copy(nightSky).lerp(daySky,brightness);scene.fog.color.copy(scene.background);
   scene.fog.near=35;scene.fog.far=110;
-  hemi.color.set('#8caad8').lerp(new THREE.Color('#fff7e5'),brightness);
-  hemi.groundColor.set('#314858').lerp(new THREE.Color('#7d9b70'),brightness);hemi.intensity=.75+brightness*.95;
+  hemi.color.set('#8caad8').lerp(new THREE.Color('#e8f9ff'),brightness);
+  hemi.groundColor.set('#314858').lerp(new THREE.Color('#9a9e7c'),brightness);hemi.intensity=.75+brightness*.95;
   sunlight.color.copy(moonColor).lerp(sunColor,brightness);sunlight.intensity=.65+brightness*2.05;
   sunlight.position.set(anchor.x-16,26,anchor.z+13);sunlight.target.position.set(anchor.x,0,anchor.z);
   for(let i=0;i<houseLights.length;i++)houseLights[i].intensity=i<activeLights?night*10+.35:0;

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { createAvatar } from './avatar.js';
+import { createAvatar } from './avatar.js?v=summer1';
 
 // Render only on interaction or resize. The preview and the world use the same rig.
 export function createCharacterPreview(canvas) {
@@ -22,7 +22,7 @@ export function createCharacterPreview(canvas) {
       if (!node.isMesh) return;
       materials.add(node.material); geometry.add(node.geometry);
     });
-    for(const material of materials) material.dispose();
+    for(const material of materials){material.map?.dispose();material.dispose();}
     for(const shape of geometry) shape.dispose();
   }
   function render(view) {
@@ -42,8 +42,9 @@ export function createCharacterPreview(canvas) {
     model.group.getObjectByName('player-marker').visible=false;
     model.update({x:0,z:0,facing:rotation,bob:0},1,false);
     const scale=model.heightScale;
-    const span=portrait ? Math.max(.76,.54*height/width)*scale : Math.max(1.92,.95*height/width);
-    const center=portrait ? (model.eyeHeight.stand-.05) : span*.435;
+    const ears=outfit==='bunny-club'?.18:0;
+    const span=portrait ? Math.max(.81+ears,.65*height/width)*scale : Math.max(1.85+ears,.93*height/width)*Math.max(.83,scale);
+    const center=portrait ? (model.eyeHeight.stand-.015+ears/2) : span*.451;
     camera.top=span/2;camera.bottom=-span/2;
     camera.right=span*width/height/2;camera.left=-camera.right;
     camera.position.set(0,center+(portrait?.04:.38),-4);
