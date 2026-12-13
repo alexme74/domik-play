@@ -1,0 +1,22 @@
+.fishing-start,.fishing-panel{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);z-index:10;border-radius:17px;color:#294a3c}
+.fishing-start{padding:13px 19px;font-size:15px;font-weight:750;cursor:pointer;box-shadow:0 5px 18px #244a3b1c}
+.fishing-start:hover{background:#f3f5e9}
+.fishing-panel{width:320px;max-width:calc(100vw - 32px);padding:15px 18px;display:grid;gap:9px;text-align:center;box-shadow:0 8px 26px #244a3b24}
+.fishing-start[hidden],.fishing-panel[hidden],.fishing-hook[hidden]{display:none}
+.fishing-caption{font-size:12px;font-weight:650;color:#617867}
+.fishing-panel strong{font-size:16px;line-height:1.4}
+.fishing-panel progress{height:8px;width:100%;border:0;border-radius:8px;overflow:hidden;appearance:none;background:#dce6d6;accent-color:#629381}
+.fishing-panel progress::-webkit-progress-bar{background:#dce6d6}
+.fishing-panel progress::-webkit-progress-value{background:#629381;border-radius:8px}
+.fishing-panel progress::-moz-progress-bar{background:#629381;border-radius:8px}
+.fishing-panel[data-phase='bite']{border-color:#b9924f;background:#fff7dfeb}
+.fishing-panel[data-phase='bite'] strong{color:#805629}
+.fishing-panel[data-phase='bite'] progress{accent-color:#c69340}
+.fishing-panel[data-phase='bite'] progress::-webkit-progress-value{background:#c69340}
+.fishing-actions{display:flex;gap:10px;align-items:center;justify-content:center}
+.fishing-hook{background:#385f48;color:#fff9e7;padding:10px 15px;border-radius:10px;font-size:14px;font-weight:750}
+.fishing-hook:hover{background:#294c38}
+.fishing-cancel{padding:9px 7px;font-size:12px;font-weight:650;color:#6e7565;border-radius:8px}
+.fishing-cancel:hover{background:#e3e9d8}
+.fishing-start:focus-visible,.fishing-hook:focus-visible,.fishing-cancel:focus-visible{outline:3px solid #bb9358;outline-offset:3px}
+@media(max-width:760px){.fishing-start,.fishing-panel{bottom:155px}.fishing-panel{width:290px;padding:13px 15px}}

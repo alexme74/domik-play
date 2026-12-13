@@ -1,0 +1,799 @@
+import * as THREE from './vendor/three.module.js';
+import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js';
+
+import { FURNITURE } from './catalog.js';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js';
+import { createRobotVacuums } from './robot-vacuum.js';
+import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
+import { GADGETS } from './gadgets.js';
+import { createForest } from './forest.js';
+import { createAvatar } from './avatar.js';
+import { createHomeLife } from './home-life.js';
+import { FOODS, findStandPosition } from './life.js';
+import { createPlayerNeeds } from './player-needs-ui.js';
+import { createDaylight } from './daylight.js';
+import { createPlacementPreview } from './placement-preview.js';
+import { createPets } from './pets.js';
+import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
+import { getDiningLayout } from './dining-table.js';
+import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js';
+import { createExpansionUI } from './expansion-ui.js';
+import { createWorldBackup } from './world-backup.js';
+import { formatPieceCount } from './main-menu.js';
+import { createWildlife } from './wildlife.js';
+import { createFishing } from './fishing.js';
+import { getFishingSpot, isInPond, POND } from './pond.js';
+
+export function startGame({worldId,worldLibrary,onExit}) {
+const furnitureByType = new Map(FURNITURE.map(item=>[item.type,item]));
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const savedWorld=worldLibrary.get(worldId);
+if(!savedWorld)throw new Error('Сохранённый мир не найден.');
+const runtime={...savedWorld.runtime};
+let sessionReady=false,saving=false,saveQueued=false;
+const storageBackend={
+ getItem:key=>runtime[key]??null,
+ setItem(key,value){if(runtime[key]===String(value))return;runtime[key]=String(value);save();},
+ removeItem(key){if(!(key in runtime))return;delete runtime[key];save();}
+};
+let state = initializeForestTrail(savedWorld.world);
+let storageAvailable = true;
+let savedPlayer=null,exiting=false;
+try { savedPlayer=JSON.parse(storageBackend.getItem('domik-player-v1')||'null'); } catch {}
+if($('#active-world-name'))$('#active-world-name').textContent=savedWorld.name;
+let mode = 'build', selected = 'floor', material = 'cream', rotation = 0, roofVisible = false;
+let panMode=false, nearbyItem=null, moving=false, petPrompt=null;
+let moveSource=null, moveAction=null, moveObject=null, moveAnchor=null, activity=null, sleepRemaining=0, homeLife;
+let wallGroups=[],furnitureGroups=[],natureGroups=[];
+let expansionUI=null,gridSignature='';
+let interaction=null,needs,fishing=null;
+let pathStroke=null;
+let history = [], hover = null, hoveredAction = null, hoverPointer = null, toastTimer, doorLeaves = [];
+const keys = new Set(), touchMoves = new Set();
+const canvas = $('#world');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false}); }
+catch { const note=document.createElement('div');note.className='webgl-error';note.textContent='Для 3D-игры нужен WebGL. Открой игру в современном браузере с включённым аппаратным ускорением.';document.body.append(note);throw new Error('WebGL unavailable'); }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#b4cbbc');
+scene.fog = new THREE.Fog('#b4cbbc', 34, 80);
+const camera = new THREE.PerspectiveCamera(42, 1, .06, 8000);
+const hemi = new THREE.HemisphereLight('#fff7e5','#8aab91', 1.8);scene.add(hemi);
+const sunlight = new THREE.DirectionalLight('#fff3d6', 2.8);
+sunlight.position.set(-8,18,10);sunlight.castShadow=true;
+sunlight.shadow.mapSize.set(2048,2048);
+Object.assign(sunlight.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:85});
+sunlight.shadow.normalBias=.035; sunlight.shadow.bias=-.0003;scene.add(sunlight);
+sunlight.target.position.set(8,0,8);scene.add(sunlight.target);
+const world = new THREE.Group();scene.add(world);
+const structure = new THREE.Group();world.add(structure);
+const roofs = new THREE.Group();world.add(roofs);
+
+const grid = new THREE.Group();world.add(grid);
+const ghost = new THREE.Group();world.add(ghost);
+const trailPreview = new THREE.Group();world.add(trailPreview);
+const palette = {
+ cream:'#f5e9d3',brick:'#c57861',wood:'#ac7954',oak:'#d3ad78',stone:'#c3c9bf',
+ trim:'#faf4e6',glass:'#a6d4d3',roof:'#cc7357',green:'#5b875c',dark:'#344f45'
+};
+const mats = new Map();
+function mat(color, extra={}) {const key=color+JSON.stringify(extra);if(!mats.has(key))mats.set(key,new THREE.MeshStandardMaterial({color,roughness:.85,...extra}));return mats.get(key);}
+const cube = new THREE.BoxGeometry(1,1,1);
+const sphere = new THREE.IcosahedronGeometry(1,1);
+function box(parent,x,y,z,w,h,d,color,extra={}) {const mesh=new THREE.Mesh(cube,mat(color,extra));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
+function blob(parent,x,y,z,s,color,scale=[1,1,1]){const mesh=new THREE.Mesh(sphere,mat(color));mesh.position.set(x,y,z);mesh.scale.set(s*scale[0],s*scale[1],s*scale[2]);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
+function cylinder(parent,x,y,z,r1,r2,h,color,n=8){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,n),mat(color));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
+function clearGroup(group){while(group.children.length){const obj=group.children.pop();obj.parent=null;obj.traverse(child=>{if(child.geometry&&child.geometry!==cube&&child.geometry!==sphere)child.geometry.dispose();if(child.userData?.ownedMaterial)child.material.dispose();});}}
+
+const forest=createForest({scene,box,blob,cylinder,mat,min:WORLD_MIN,max:WORLD_MAX});
+const wildlife=createWildlife({THREE,scene,canTraverse:forest.canTraverse});
+const appearance=JSON.parse(runtime['domik-life-v1']||'{}').appearance;
+const avatar=createAvatar({scene,appearance});
+const daylight=createDaylight({scene,hemi,sunlight,storageBackend,onStorageError:storageError});
+function rebuildGrid(){
+ const tiles=getWorldTiles(state),signature=JSON.stringify(tiles);if(signature===gridSignature)return;gridSignature=signature;
+ for(const g of [...grid.children]){g.geometry.dispose();for(const m of Array.isArray(g.material)?g.material:[g.material])m.dispose();grid.remove(g);}
+ for(const tile of tiles){const origin=tileOrigin(tile.cx,tile.cz),g=new THREE.GridHelper(TILE_SIZE,TILE_SIZE,'#7b9e71','#7b9e71');g.position.set(origin.x+TILE_SIZE/2,.035,origin.z+TILE_SIZE/2);g.material.transparent=true;g.material.opacity=.13;grid.add(g);}
+}
+
+function addWall(w,parent=structure,preview=false){
+ const g=new THREE.Group();g.userData={kind:'wall',piece:w};g.position.set(w.x+(w.axis==='x'?.5:0),.12,w.z+(w.axis==='z'?.5:0));if(w.axis==='z')g.rotation.y=-Math.PI/2;parent.add(g);
+ if(!preview)wallGroups.push(g);
+ const c=palette[w.material]||palette.cream;
+ if(w.type==='wall')box(g,0,1.1,0,1.03,2.2,.14,c);
+ if(w.type==='window'){
+  box(g,0,.41,0,1.03,.82,.14,c);box(g,0,1.99,0,1.03,.42,.14,c);
+  box(g,-.44,1.3,0,.13,.96,.14,c);box(g,.44,1.3,0,.13,.96,.14,c);
+  box(g,0,1.3,0,.77,.96,.025,palette.glass,{transparent:true,opacity:.52,roughness:.2,metalness:.1});
+  for(const x of [-.37,0,.37])box(g,x,1.3,.01,.045,.97,.19,palette.trim);
+  for(const y of [.82,1.3,1.78])box(g,0,y,.01,.79,.045,.19,palette.trim);
+  box(g,0,.79,.04,.9,.07,.28,palette.trim);
+ }
+ if(w.type==='door'){
+  box(g,-.45,1.1,0,.13,2.2,.16,c);box(g,.45,1.1,0,.13,2.2,.16,c);box(g,0,2.06,0,.8,.28,.16,c);
+  box(g,-.385,.94,0,.045,1.88,.19,palette.trim);box(g,.385,.94,0,.045,1.88,.19,palette.trim);box(g,0,1.89,0,.8,.07,.19,palette.trim);
+  const leaf=new THREE.Group();leaf.position.set(-.36,0,0);g.add(leaf);
+  box(leaf,.36,.92,0,.7,1.81,.055,'#b88059');box(leaf,.36,1.3,-.04,.47,.57,.035,'#a9ccbf');
+  box(leaf,.36,.45,-.04,.48,.55,.035,'#a46b49');blob(leaf,.6,.89,.06,.045,'#f3dc9d');
+  if(!preview)doorLeaves.push({leaf,x:w.x+(w.axis==='x'?.5:0),z:w.z+(w.axis==='z'?.5:0)});
+ }
+ if(w.type!=='door')box(g,0,.055,0,1.04,.11,.19,'#e4dcc8');
+ box(g,0,2.22,0,1.04,.09,.19,palette.trim);
+}
+
+function supportHeight(item){
+ const support=state.furniture.find(f=>f.x===item.x&&f.z===item.z&&!furnitureByType.get(f.type)?.mount);
+ if(!support)return 0;
+ const height=({table:.68,diningtable:.82,bed:.53,sofa:.50,chair:.52,console:.54,retroconsole:.54,tv:.54,computer:.74,stove:.92,sink:.88,microwave:1.09,washer:.89,dishwasher:.89,wardrobe:1.54,bookshelf:1.48,fridge:1.50})[support.type];
+ if(height!==undefined)return height;
+ // Unusual supports still place the object on top, never inside the furniture.
+ const temporary=new THREE.Group(),visual=addFurnitureVisual({...support,x:0,z:0},{THREE,parent:temporary,box,blob,cylinder,mat});
+ const top=new THREE.Box3().setFromObject(visual).max.y-.13;clearGroup(temporary);return Number.isFinite(top)?Math.max(0,top):0;
+}
+function addFurniture(item,parent=structure,original=item){
+ const diningLayout=item.type==='diningtable'?(item.diningLayout||getDiningLayout(state,item)):null;
+ const g=addFurnitureVisual(item,{THREE,parent,box,blob,cylinder,mat,diningLayout,supportHeight:furnitureByType.get(item.type)?.mount==='surface'?supportHeight(original):0,active:parent===structure});if(parent===structure)furnitureGroups.push(g);
+}
+function addPath(item,parent=structure){return addPathVisual(item,{THREE,parent,box,blob});}
+function addTrail(item,parent=structure,options={}){return addTrailVisual(item,{THREE,parent,box,blob,cylinder,mat,...options});}
+function addFloor(f,parent=structure){
+ const floor=box(parent,f.x+.5,.075,f.z+.5,.99,.13,.99,palette[f.material]||palette.oak);floor.userData={kind:'floor',piece:f};
+ if(f.material==='oak')for(const n of [-.25,0,.25])box(parent,f.x+.5,.142,f.z+.5+n,.98,.005,.008,'#bb9364');
+}
+function addNature(item,parent=structure){const g=addNatureVisual(item,{THREE,parent,box,blob,cylinder,mat});if(parent===structure)natureGroups.push(g);return g;}
+const placementPreview=createPlacementPreview({THREE,parent:ghost,clearGroup,box,addFloor,addWall,addFurniture,addNature,addPath});
+const robotVacuums=createRobotVacuums({THREE,scene,canWalk,box,blob,onNotice:toast});
+const petChanges=[];
+const pets=createPets({THREE,scene,box,blob,cylinder,canWalk,canTraverse:forest.canTraverse,onNotice:toast,onChange:action=>petChanges.push(action),storageBackend,onStorageError:storageError});
+let petSound=true;
+try{petSound=localStorage.getItem('domik-pet-sound')!=='off';}catch{}
+pets.setSound(petSound);
+function updatePetSound(){const b=$('#pet-sound');b.textContent=petSound?'Звук: вкл.':'Звук: выкл.';b.setAttribute('aria-pressed',String(petSound));}
+updatePetSound();
+let petHudTimer=0;
+function updatePetHud(dt){
+ petHudTimer-=dt;if(petHudTimer>0)return;petHudTimer=.5;
+ const status=pets.getStatus();$('#pets-hud').hidden=mode!=='play'||!status.length;
+ const leash=pets.getLeashStatus(player);$('#leash-toggle').hidden=mode!=='play'||(!leash.attached&&!leash.canAttach);$('#leash-toggle').textContent=leash.attached?'Отстегнуть поводок · L':'Пристегнуть поводок · L';$('#leash-toggle').setAttribute('aria-pressed',String(leash.attached));$('#leash-status').hidden=!leash.attached;$('#leash-status').textContent=leash.attached?`${leash.name} гуляет с тобой`:'';
+ const rows=status.slice(0,6).map(p=>{const row=document.createElement('div');row.className='pet-status-row';const name=document.createElement('strong');name.textContent=(p.type==='cat'?'🐱 ':'🐶 ')+p.name;const details=document.createElement('span');details.textContent=p.status;const needs=document.createElement('small');needs.textContent=`Сытость ${p.hunger}% · вода ${p.thirst}%`;row.append(name,details,needs);return row;});
+ const chips=status.map(p=>{
+  const chip=document.createElement('div');chip.className='pet-chip';chip.title=`${p.name}: ${p.status} · Сытость ${p.hunger}% · Вода ${p.thirst}%`;
+  const icon=document.createElement('span');icon.className='pet-chip-icon';icon.textContent=p.type==='cat'?'🐱':'🐶';icon.setAttribute('aria-hidden','true');chip.append(icon);
+  for(const [key,label,emoji] of [['hunger','Сытость','🍽'],['thirst','Вода','💧']]){
+   const need=document.createElement('span');need.className='pet-mini-need';
+   const symbol=document.createElement('span');symbol.textContent=emoji;symbol.setAttribute('aria-hidden','true');
+   const meter=document.createElement('progress');meter.max=100;meter.value=p[key];meter.setAttribute('aria-label',`${p.name} — ${label}`);meter.setAttribute('aria-valuetext',`${p[key]}%`);meter.style.setProperty('--pet-color',`hsl(${4+p[key]*1.1} 48% 47%)`);
+   const value=document.createElement('span');value.className='pet-mini-value';value.textContent=`${p[key]}%`;need.append(symbol,meter,value);chip.append(need);
+  }
+  return chip;
+ });
+ $('#pet-summary').replaceChildren(...chips);
+ if(status.length>6){const more=document.createElement('span');more.textContent=`И ещё ${status.length-6} питомцев`;rows.push(more);}
+ $('#pet-status').replaceChildren(...rows);
+}
+function addRoofs(){
+ if(!state.roof)return;
+ for(const f of state.floors)box(roofs,f.x+.5,2.36,f.z+.5,1.01,.06,1.01,'#f0e5cf');
+ for(const x of new Set(state.floors.map(f=>f.x))){
+  const zs=state.floors.filter(f=>f.x===x).map(f=>f.z).sort((a,b)=>a-b);
+  let start=0;
+  for(let i=0;i<zs.length;i++){
+   if(i<zs.length-1&&zs[i+1]===zs[i]+1)continue;
+   const first=zs[start],last=zs[i]+1,len=last-first,half=len/2+.18,rise=Math.min(1.2,len*.23),angle=Math.atan2(rise,half);
+   for(const side of [-1,1]){const m=box(roofs,x+.5,2.4+rise/2,(first+last)/2+side*half/2,1.035,.11,Math.hypot(half,rise),'#cf795e');m.rotation.x=side*angle;}
+   box(roofs,x+.5,2.43+rise,(first+last)/2,1.04,.13,.15,'#b7624c');
+   const mid=(first+last)/2,top=z=>2.4+rise*(1-Math.abs(z-mid)/half);
+   for(let z=first;z<last;z++)for(const side of [-1,1]){
+    if(state.floors.some(f=>f.x===x+side&&f.z===z))continue;
+    const faceX=x+(side===1?1:0);
+    const points=[[faceX,2.32,z],[faceX,2.32,z+1],[faceX,top(z+1),z+1]];
+    if(mid>z&&mid<z+1)points.push([faceX,top(mid),mid]);
+    points.push([faceX,top(z),z]);
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));
+    const indices=[];for(let n=1;n<points.length-1;n++)indices.push(0,n,n+1);geometry.setIndex(indices);geometry.computeVertexNormals();
+    const gable=new THREE.Mesh(geometry,mat('#eee2ca',{side:THREE.DoubleSide}));gable.castShadow=true;gable.receiveShadow=true;roofs.add(gable);
+   }
+   start=i+1;
+  }
+ }
+}
+function rebuild(){
+ clearGroup(structure);clearGroup(roofs);doorLeaves=[];wallGroups=[];furnitureGroups=[];natureGroups=[];
+ forest.setExpansions(state.expansions||[]);rebuildGrid();
+ for(const trail of legacyTrailSegments(state.paths||[])){const g=addTrail(trail);g.userData={kind:'path',piece:trail.legacy};}
+ (state.trails||[]).forEach(t=>addTrail(t));state.floors.forEach(f=>addFloor(f));state.walls.forEach(w=>addWall(w));state.furniture.forEach(f=>addFurniture(f));addRoofs();forest.setFloors(state.floors);daylight.setFloors(state.floors);
+ (state.nature||[]).forEach(p=>addNature(p));forest.setRemoved(state.removedNature||[]);
+ pets.sync(state,furnitureGroups);petHudTimer=0;
+ wildlife.sync(state,mode==='play'?player:undefined);
+ robotVacuums.sync(state,furnitureGroups);
+ roofs.visible=mode==='play'||roofVisible;
+ $('#piece-count').textContent=formatPieceCount(countPieces(state));
+ const bounds=getWorldBounds(state);$('#world-size').textContent=state.expansions?.length?`${((state.expansions.length+1)*TILE_SIZE*TILE_SIZE).toLocaleString('ru-RU')} м²`:`${bounds.width} × ${bounds.depth} м`;
+ expansionUI?.refresh();
+ $('#undo').disabled=!history.length;
+ $('#roof-toggle').classList.toggle('active',roofVisible);
+ $('#roof-toggle').setAttribute('aria-pressed',String(roofVisible));
+ const roofButton=$('[data-piece="roof"]');if(roofButton){roofButton.classList.toggle('active',state.roof);roofButton.setAttribute('aria-pressed',String(state.roof));}
+ updateGhost();
+}
+function storageError(){storageAvailable=false;$('#save-status').textContent='Не сохранено';$('#save-status').classList.add('save-error');}
+let lastNotice='';
+worldLibrary.events?.addEventListener('status',({detail:{message,error}})=>{
+ storageAvailable=!error;
+ $('#save-status').textContent=error?'Не сохранено':message;
+ $('#save-status').classList.toggle('save-error',error);
+ if(error&&message!==lastNotice){lastNotice=message;toast(message);}
+ if(message==='Сохранено')lastNotice='';
+});
+// Commit once after the whole action, so moving an item into a backpack cannot
+// save the map and inventory on opposite sides of a failed storage write.
+function save(){
+ if(!sessionReady||saving||saveQueued||exiting)return;
+ saveQueued=true;
+ queueMicrotask(()=>{saveQueued=false;if(!exiting)saveSession();});
+}
+function saveSession(finishStroke=false){
+ if(finishStroke===true)finishPathStroke();
+ if(saving)return false;
+ saving=true;
+ let ok=true;
+ try{
+  for(const system of [daylight,pets,needs,homeLife])if(system?.save?.()===false)ok=false;
+  const position=activity?(findStandPosition(activity.item,activity.stand,canMove,lineClear)||findDrySpawn()||player):player;
+  storageBackend.setItem('domik-player-v1',JSON.stringify({x:position.x,z:position.z,yaw:player.yaw,pitch:player.pitch,firstPitch:player.firstPitch,distance:player.distance,facing:player.facing,firstPerson,mode,view:{yaw:view.yaw,pitch:view.pitch,distance:view.distance,target:{x:view.target.x,y:view.target.y,z:view.target.z}}}));
+  if(ok){worldLibrary.saveSession(worldId,state,runtime);if(!worldLibrary.events){storageAvailable=true;$('#save-status').textContent='Сохранено';$('#save-status').classList.remove('save-error');}}
+ }catch{ok=false;}finally{saving=false;}
+ if(!ok)storageError();
+ return ok;
+}
+async function exitToMenu(){
+ if(exiting)return;
+ clearInput();cancelMove();cancelInteraction();fishing?.cancel();homeLife?.close();
+ if(!saveSession(true)){toast('Не удалось сохранить мир. Скачай копию через значок дискеты.');return;}
+ exiting=true;
+ if(worldLibrary.flush){
+  try{await worldLibrary.flush();}
+  catch(error){
+   if(!confirm(error.message+'\nВыйти без сохранения изменений? Чтобы скачать карту через дискету, нажми «Отмена».')){exiting=false;return;}
+  }
+ }
+ clearInterval(autosaveTimer);onExit();
+}
+function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2600);}
+function commit(next,petRelocation=null){if(JSON.stringify(next)===JSON.stringify(state))return false;history.push({world:structuredClone(state),petRelocation});if(history.length>60)history.shift();if(petRelocation)pets.relocate(petRelocation.from,petRelocation.to);state=next;rebuild();save();return true;}
+function undo(){finishPathStroke();cancelMove();if(!history.length)return;const previous=history.pop();if(previous.petRelocation)pets.relocate(previous.petRelocation.to,previous.petRelocation.from);state=previous.world;rebuild();save();toast('Последнее действие отменено');}
+
+const view={yaw:Math.PI*.22,pitch:.72,distance:24,target:new THREE.Vector3(8,.3,8)};
+const player={x:7.5,z:12,yaw:0,pitch:.55,firstPitch:0,distance:5.7,bob:0,facing:0,jumpHeight:0,jumpVelocity:0};
+function fitMap(expanding=false){
+ const b=getWorldBounds(state),pad=expanding?TILE_SIZE:0;
+ view.target.set((b.minX+b.maxX)/2,0,(b.minZ+b.maxZ)/2);view.pitch=1.08;
+ view.distance=Math.max(60,Math.max(b.width+pad*2,b.depth+pad*2)*2.1/Math.min(1,camera.aspect));updateCamera();
+}
+let firstPerson=false;
+try{firstPerson=localStorage.getItem('domik-camera-view')==='first';}catch{}
+if(typeof savedPlayer?.firstPerson==='boolean')firstPerson=savedPlayer.firstPerson;
+function updateViewControl(){
+ $('#camera-view-label').textContent=firstPerson?'От первого лица':'От третьего лица';
+ $('#camera-view').setAttribute('aria-pressed',String(firstPerson));
+ $('#camera-view').title=firstPerson?'Переключить на вид от третьего лица · V':'Переключить на вид от первого лица · V';
+ document.body.classList.toggle('first-person',mode==='play'&&firstPerson);
+ avatar.group.visible=mode==='play'&&!firstPerson;
+}
+function toggleCameraView(){
+ if(mode!=='play')return;
+ firstPerson=!firstPerson;
+ try{localStorage.setItem('domik-camera-view',firstPerson?'first':'third');}catch{}
+ updateViewControl();updateCamera();updateCutaway(1);
+ toast(firstPerson?'Вид от первого лица · V — сменить камеру':'Вид от третьего лица · V — сменить камеру');
+}
+function updateCamera(){
+ camera.far=mode==='build'?Math.max(8000,view.distance*3):8000;
+ if(mode==='build'){
+  const offset=new THREE.Vector3(Math.sin(view.yaw)*Math.cos(view.pitch),Math.sin(view.pitch),Math.cos(view.yaw)*Math.cos(view.pitch)).multiplyScalar(view.distance);
+  camera.position.copy(view.target).add(offset);camera.lookAt(view.target);camera.fov=42;
+ }else{
+  const floorY=activity?.y??(isInside(state,player.x,player.z)?.13:0);
+  if(firstPerson){
+   camera.position.set(player.x,avatar.eyeHeight[activity?.pose||'stand']+floorY+player.jumpHeight,player.z);
+   const direction=new THREE.Vector3(-Math.sin(player.yaw)*Math.cos(player.firstPitch),-Math.sin(player.firstPitch),-Math.cos(player.yaw)*Math.cos(player.firstPitch));
+   camera.lookAt(camera.position.clone().add(direction));camera.fov=72;
+  }else{
+   const target=new THREE.Vector3(player.x,(activity?.pose==='lie'?.24:(activity?.pose==='sit'?.45:.85)*avatar.heightScale)+floorY+player.jumpHeight,player.z);
+   const offset=new THREE.Vector3(Math.sin(player.yaw)*Math.cos(player.pitch),Math.sin(player.pitch),Math.cos(player.yaw)*Math.cos(player.pitch)).multiplyScalar(player.distance);
+   camera.position.copy(target).add(offset);camera.lookAt(target);camera.fov=52;
+  }
+ }
+ camera.updateProjectionMatrix();
+ camera.updateMatrixWorld();
+ updateGhost();
+}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;updateCamera();}
+addEventListener('resize',resize);
+function setMode(next){
+ if(next===mode)return;
+ finishPathStroke();
+ fishing?.cancel();
+ expansionUI?.setActive(false);
+ cancelInteraction();player.jumpHeight=0;player.jumpVelocity=0;
+ cancelMove();homeLife?.close();stopActivity(true);sleepRemaining=0;$('#sleep-overlay').hidden=true;if(next==='build')pets.releaseLeash();
+ const spawn=next==='play'?findDrySpawn():null;
+ if(next==='play'&&!spawn){toast('Нет места для прогулки. Освободи немного пространства.');return;}
+ mode=next;daylight.setPlaying(mode==='play');needs?.setVisible(mode==='play');keys.clear();touchMoves.clear();hover=null;hoveredAction=null;hoverPointer=null;placementPreview.hide();avatar.group.visible=mode==='play';nearbyItem=null;$('#interact').hidden=true;
+ if(mode==='build')robotVacuums.update(0,{playing:false,player});
+ petHudTimer=0;$('#pets-hud').hidden=true;
+ natureGroups.forEach(g=>g.visible=true);
+ document.body.classList.toggle('playing',mode==='play');
+ const toggle=$('#mode-toggle');toggle.setAttribute('aria-label',mode==='play'?'Строить':'Гулять');toggle.title=mode==='play'?'Перейти в режим строительства':'Перейти в режим прогулки';toggle.querySelector('use').setAttribute('href',mode==='play'?'#i-hammer':'#i-play');
+ $('#pet-details').hidden=true;$('#pets-toggle').setAttribute('aria-expanded','false');
+ $('#play-hud').hidden=mode!=='play';$('#touch-controls').hidden=mode!=='play';grid.visible=mode==='build';roofs.visible=mode==='play'||roofVisible;
+ $('#life-hud').hidden=mode!=='play';
+ if(mode==='play'){
+  player.x=spawn.x;player.z=spawn.z;player.pitch=.55;
+  const door=state.walls.find(w=>w.type==='door');const look=door?{x:door.x+(door.axis==='x'?.5:0),z:door.z+(door.axis==='z'?.5:0)}:{x:8,z:8};
+  player.yaw=Math.atan2(player.x-look.x,player.z-look.z);player.facing=player.yaw;
+  toast('Прогулка началась. Двери открываются сами.');
+ }else {wallGroups.forEach(g=>g.scale.y=1);toast('Снова в мастерской');}
+ updateViewControl();updateHint();updateCamera();
+}
+function updateHint(){
+ if(expansionUI?.active){$('#hint').textContent='Нажми на участок с плюсом · 64 × 64 м нового леса · Ctrl+Z — отменить';return;}
+ if(mode==='build'&&PATH_BY_TYPE[selected]){$('#hint').textContent='Рисуй свободную линию мышью — без сетки · Ctrl+Z — отменить дорожку';$('#rotate-view').title='Повернуть камеру';$('#rotate-view').setAttribute('aria-label','Повернуть камеру');return;}
+ const hints={floor:'Нажми на клетку, чтобы положить пол',wall:'Нажми на край клетки, чтобы поставить стену',window:'Поставь окно на краю пола или вместо стены',door:'Поставь дверь на краю пола или вместо стены',sofa:'Поставь диван на пол · R — повернуть',table:'Поставь стол на пол · R — повернуть',bed:'Поставь кровать на пол · R — повернуть',plant:'Поставь растение на пол',erase:'Нажми на деталь, чтобы убрать её'};
+ $('#hint').textContent=mode==='play'?'W A S D — идти · E — использовать':selected==='diningtable'?'Поставь рядом со столом — секции соединятся · R — повернуть':NATURE_BY_TYPE[selected]?'Нажми на траву, чтобы поставить · R — повернуть':furnitureByType.has(selected)?'Стрелка — перед · R — повернуть · нажми, чтобы поставить':selected==='erase'?'Нажми на деталь, растение или камень, чтобы убрать':hints[selected];
+ const turnLabel=furnitureByType.has(selected)||NATURE_BY_TYPE[selected]?'Повернуть деталь · R':'Повернуть камеру';
+ $('#rotate-view').title=turnLabel;$('#rotate-view').setAttribute('aria-label',turnLabel);
+ if(selected==='move'){$('#hint').textContent=moveSource?'Выбери новое место · R — повернуть · Esc — отменить':'Нажми на установленный объект, чтобы перенести или повернуть';$('#rotate-view').title='Повернуть выбранный объект · R';$('#rotate-view').setAttribute('aria-label','Повернуть выбранный объект');}
+ if(mode==='build'&&selected==='ceilingfan')$('#hint').textContent='Выбери клетку пола — люстра будет под потолком, над мебелью';
+ if(mode==='build'&&furnitureByType.get(selected)?.activity==='gadget')$('#hint').textContent='Положи на пол или мебель · В прогулке можно взять в руки';
+}
+function selectPiece(type){
+ finishPathStroke();
+ clearGroup(trailPreview);
+ expansionUI?.setActive(false);
+ cancelMove();
+ if(type==='roof'){commit(applyPiece(state,{type:'roof'}));roofVisible=state.roof;roofs.visible=roofVisible;rebuild();toast(state.roof?'Крыша добавлена. Можно скрыть её кнопкой справа.':'Крыша убрана');return;}
+ selected=type;hoveredAction=null;$$('[data-piece]').forEach(b=>{if(b.dataset.piece!=='roof'){b.classList.toggle('active',b.dataset.piece===type);b.setAttribute('aria-pressed',String(b.dataset.piece===type));}});
+ grid.visible=mode==='build'&&!PATH_BY_TYPE[type];
+ $('#erase').classList.toggle('active',type==='erase');$('#erase').setAttribute('aria-pressed',String(type==='erase'));
+ $('#move-tool').classList.toggle('active',type==='move');$('#move-tool').setAttribute('aria-pressed',String(type==='move'));
+ canvas.style.cursor=type==='erase'?'crosshair':'default';updateHint();updateGhost();
+}
+
+const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
+const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-.15);
+function getGround(e){const rect=canvas.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);const p=new THREE.Vector3();return raycaster.ray.intersectPlane(groundPlane,p)?p:null;}
+function pickObject(e,includeNature=false){
+ getGround(e);
+ const targets=includeNature?[...structure.children,...forest.editableObjects()]:structure.children;
+ for(const hit of raycaster.intersectObjects(targets,true)){
+  let obj=hit.object;while(obj&&obj!==structure&&!obj.userData.kind)obj=obj.parent;
+  if(obj?.userData.kind&&obj.visible)return obj;
+ }
+ return null;
+}
+function cancelMove(){if(moveObject)moveObject.visible=true;moveSource=null;moveAction=null;moveObject=null;moveAnchor=null;$('#move-controls').hidden=true;placementPreview.hide();}
+function startMove(e){
+ const obj=pickObject(e,true);if(!obj){toast('Выбери деталь, мебель, растение, камень или гриб');return;}
+ if(obj.userData.kind==='trail'){toast('Тропинку можно убрать ластиком и нарисовать заново');return;}
+ const {kind,piece}=obj.userData;moveSource={kind,piece:{...piece}};moveObject=obj;moveObject.visible=false;
+ rotation=piece.rotation||0;moveAction={...piece,type:kind==='floor'?'floor':piece.type};
+ if(piece.natureId){moveAction.x=Math.floor(piece.x);moveAction.z=Math.floor(piece.z);}
+ moveAnchor={clientX:e.clientX,clientY:e.clientY};
+ $('#move-controls').hidden=false;$('#move-label').textContent=`Перенос: ${furnitureByType.get(piece.type)?.label||NATURE_BY_TYPE[piece.type]?.label||PATH_BY_TYPE[piece.type]?.label||({floor:'Пол',wall:'Стена',door:'Дверь',window:'Окно'})[piece.type||kind]||'деталь'}`;
+ showMovePreview();toast('Выбери место. R — повернуть, Esc — вернуть на место.');
+}
+function moveTarget(point){
+ if(!point||!moveSource)return null;
+ const p=moveSource.piece,kind=moveSource.kind;
+ if(kind==='wall'){const axis=moveAction?.axis||p.axis;return{...p,axis,x:axis==='z'?Math.round(point.x):Math.floor(point.x),z:axis==='x'?Math.round(point.z):Math.floor(point.z)};}
+ return {...p,type:kind==='floor'?'floor':p.type,x:Math.floor(point.x),z:Math.floor(point.z),rotation};
+}
+function showMovePreview(){
+ if(!moveSource||!moveAction)return;
+ const result=relocation(state,moveSource,moveAction);placementPreview.show(result.action,result.base,result.valid);$('#move-place').disabled=!result.valid;
+ $('#hint').textContent=result.valid?'Нажми, чтобы поставить · R — повернуть · Esc — отменить':'Место занято или нет опоры · выбери другую клетку';
+}
+function finishMove(){
+ if(!moveSource||!moveAction)return;const result=relocation(state,moveSource,moveAction);
+ if(!result.valid){toast('Нужна свободная клетка с подходящей опорой. Освободи пол под мебелью перед переносом пола.');return;}
+ const petRelocation=['cat','dog'].includes(moveSource.piece.type)?{from:moveSource.piece,to:result.action}:null;
+ cancelMove();commit(result.state,petRelocation);toast('Объект установлен · Ctrl+Z — отменить');
+}
+function getAction(point){
+ if(!point||!isWorldPoint(state,point.x,point.z))return null;
+ const b=getWorldBounds(state),x=Math.min(b.maxX-1,Math.floor(point.x)),z=Math.min(b.maxZ-1,Math.floor(point.z));
+ const edgeX=Math.abs(point.x-Math.round(point.x)),edgeZ=Math.abs(point.z-Math.round(point.z));
+ const wallType=['wall','window','door'].includes(selected);
+ if(wallType||(selected==='erase'&&Math.min(edgeX,edgeZ)<.22)){
+  return edgeZ<=edgeX?{type:selected,x,z:Math.round(point.z),axis:'x',material,rotation}:{type:selected,x:Math.round(point.x),z,axis:'z',material,rotation};
+ }
+ return{type:selected,x,z,material:selected==='floor'?(material==='brick'?'stone':'oak'):material,rotation};
+}
+function actionAt(e){
+ const point=getGround(e);
+ if(selected==='erase'||['wall','window','door'].includes(selected)){
+  const targets=selected==='erase'?[...structure.children,...forest.editableObjects()]:structure.children;
+  const hits=raycaster.intersectObjects(targets,true);
+  for(const hit of hits){let obj=hit.object;while(obj&&obj!==structure&&!obj.userData.kind)obj=obj.parent;
+   if(!obj?.userData.kind)continue;
+   const {kind,piece}=obj.userData;
+   if(selected==='erase'&&kind==='trail')return {type:'erase-trail',id:piece.id};
+   if(selected==='erase'&&kind==='path')return {type:'erase',target:'path',x:piece.x,z:piece.z};
+   if(selected==='erase'&&kind==='furniture')return {type:'erase',targetType:piece.type,x:piece.x,z:piece.z};
+   if(selected==='erase'&&kind==='nature'){
+    if(piece.natureId)return{type:'erase-nature',natureId:piece.natureId,x:piece.x-.5,z:piece.z-.5,previewType:piece.type,rotation:piece.rotation||0,scale:piece.scale||1};
+    return{type:'erase',target:'nature',x:piece.x,z:piece.z,previewType:piece.type,rotation:piece.rotation||0};
+   }
+   if(selected==='erase'||kind==='wall')return{type:selected,x:piece.x,z:piece.z,...(kind==='wall'?{axis:piece.axis}:{}),material,rotation};
+   break;
+  }
+ }
+ return getAction(point);
+}
+function updateGhost(){
+ if(mode!=='build'){placementPreview.hide();clearGroup(trailPreview);return;}
+ if(expansionUI?.active){placementPreview.hide();clearGroup(trailPreview);if(hoverPointer)getGround(hoverPointer);expansionUI.hover(hoverPointer?raycaster:null);updateHint();return;}
+ updateHint();
+ if(PATH_BY_TYPE[selected]){placementPreview.hide();if(!pathStroke){clearGroup(trailPreview);if(hoverPointer&&!panMode&&!drag?.moved){const p=trailPoint(hoverPointer);if(p){const stamp={id:'preview',type:selected,width:.8,points:[p,{x:p.x+.02,z:p.z}]};showTrailPreview(stamp);}}}return;}
+ if(selected==='move'){
+  if(moveSource){if(hoverPointer&&!drag?.moved&&!panMode&&(!moveAnchor||Math.hypot(hoverPointer.clientX-moveAnchor.clientX,hoverPointer.clientY-moveAnchor.clientY)>3)){moveAnchor=null;moveAction=moveTarget(getGround(hoverPointer))||moveAction;}showMovePreview();}
+  else placementPreview.hide();return;
+ }
+ if(!hoverPointer||panMode||drag?.moved){placementPreview.hide();return;}
+ hover=getGround(hoverPointer);hoveredAction=actionAt(hoverPointer);
+ if(hoveredAction?.type==='erase-trail'){
+  placementPreview.hide();clearGroup(trailPreview);
+  const trail=state.trails?.find(t=>t.id===hoveredAction.id);
+  if(trail)addTrail(trail,trailPreview,{preview:true,valid:false});
+  $('#hint').textContent='Нажми, чтобы убрать всю выделенную тропинку · Ctrl+Z — вернуть';
+  return;
+ }else clearGroup(trailPreview);
+ const preview=placementPreview.show(hoveredAction,state);
+ if(preview&&!preview.valid)$('#hint').textContent=NATURE_BY_TYPE[selected]||PATH_BY_TYPE[selected]?'Выбери клетку на земле без пола':'Здесь нужен пол · красный образ пока нельзя поставить';
+ else if(preview?.piece.diningLayout?.connected)$('#hint').textContent='Столы соединятся · нажми, чтобы добавить секцию';
+}
+function place(e){if(selected==='move'){if(moveSource){if(!moveAnchor||Math.hypot(e.clientX-moveAnchor.clientX,e.clientY-moveAnchor.clientY)>3)moveAction=moveTarget(getGround(e))||moveAction;finishMove();}else startMove(e);return;}const action=actionAt(e);if(!action)return;if(commit(applyPiece(state,action))){if(action.type==='door')toast('Дверь готова. В прогулке она откроется сама.');else if(NATURE_BY_TYPE[action.type])toast(`${NATURE_BY_TYPE[action.type].label}: установлено`);else if(action.target==='nature'||action.type==='erase-nature')toast('Объект убран · Ctrl+Z — вернуть');}else if(!['erase','erase-nature'].includes(action.type)){if(NATURE_BY_TYPE[action.type]){toast(state.nature?.some(p=>p.x===action.x&&p.z===action.z&&p.type===action.type)?'Этот объект уже здесь':'Выбери свободную клетку на траве');return;}const exists=action.axis?state.walls.some(p=>p.x===action.x&&p.z===action.z&&p.axis===action.axis&&p.type===action.type):state.floors.some(p=>p.x===action.x&&p.z===action.z);toast(exists?'Эта деталь уже здесь':'Сначала положи пол в этой клетке');}}
+function showTrailPreview(stroke){
+ const accepted=resolveTrail(state,stroke);
+ clearGroup(trailPreview);
+ addTrail(accepted||stroke,trailPreview,{preview:true,valid:!!accepted});
+ $('#hint').textContent=!accepted?'Рисуй по доступной земле, за пределами пола':accepted.area.length?'Рисуй по свободной земле · существующие тропинки сохранятся':'Здесь уже есть тропинка · продолжи по свободной земле';
+ return accepted;
+}
+function paintPath(e){
+ const point=trailPoint(e);if(!point)return;
+ if(!pathStroke)pathStroke={id:`trail-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,type:selected,width:.8,points:[point]};
+ else{const last=pathStroke.points.at(-1);if(Math.hypot(last.x-point.x,last.z-point.z)<.08)return;if(pathStroke.points.length>=1024)return;pathStroke.points.push(point);}
+ const trail=pathStroke.points.length>1?pathStroke:{...pathStroke,points:[point,{x:point.x+.02,z:point.z}]};
+ showTrailPreview(trail);
+}
+function trailPoint(e){getGround(e);const p=new THREE.Vector3();return raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-.035),p)?{x:p.x,z:p.z}:null;}
+function finishPathStroke(){
+ if(!pathStroke)return;const stroke=pathStroke;pathStroke=null;
+ clearGroup(trailPreview);
+ if(stroke.points.length===1)stroke.points.push({x:stroke.points[0].x+.02,z:stroke.points[0].z});
+ const accepted=resolveTrail(state,stroke);
+ if(commit(applyPiece(state,{type:'trail',trail:stroke})))toast('Тропинка добавлена на свободной земле · Ctrl+Z — отменить');
+ else toast(accepted&&!accepted.area.length?'Здесь уже есть тропинка — ничего не изменилось':'Тропинка должна идти по доступной земле без пола');
+}
+let drag=null;
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==2)return;canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false,button:e.button,pan:e.button===2||(mode==='build'&&(e.shiftKey||panMode))};hoverPointer={clientX:e.clientX,clientY:e.clientY};if(mode==='build'&&!expansionUI?.active&&PATH_BY_TYPE[selected]&&!drag.pan){drag.path=true;paintPath(e);}updateGhost();});
+canvas.addEventListener('pointermove',e=>{
+ if(mode==='build')hoverPointer={clientX:e.clientX,clientY:e.clientY};
+ if(!drag){updateGhost();return;}
+ if(drag.path){paintPath(e);return;}
+ const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;
+ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)drag.moved=true;
+ if(drag.moved){
+  if(mode==='build'){
+   if(drag.pan){const b=getWorldBounds(state),pad=expansionUI?.active?TILE_SIZE:0,k=view.distance*.0015;view.target.x=THREE.MathUtils.clamp(view.target.x+(-dx*Math.cos(view.yaw)-dy*Math.sin(view.yaw))*k,b.minX-pad,b.maxX+pad);view.target.z=THREE.MathUtils.clamp(view.target.z+(dx*Math.sin(view.yaw)-dy*Math.cos(view.yaw))*k,b.minZ-pad,b.maxZ+pad);}
+   else{view.yaw-=dx*.007;view.pitch=THREE.MathUtils.clamp(view.pitch+dy*.005,.25,1.4);}placementPreview.hide();}
+
+  else{player.yaw-=dx*.004;if(firstPerson)player.firstPitch=THREE.MathUtils.clamp(player.firstPitch+dy*.004,-1.25,1.25);else player.pitch=THREE.MathUtils.clamp(player.pitch+dy*.004,.15,1.15);}
+  updateCamera();
+ }
+ drag.lastX=e.clientX;drag.lastY=e.clientY;
+ updateGhost();
+});
+canvas.addEventListener('pointerup',e=>{if(drag?.path){paintPath(e);finishPathStroke();}else if(drag&&!drag.moved&&drag.button===0&&!drag.pan){if(mode==='build'){if(expansionUI?.active){getGround(e);expansionUI.click(raycaster);}else place(e);}else if(!activity&&!interaction&&!fishing?.active){const obj=pickObject(e),item=obj?.userData.kind==='furniture'?obj.userData.piece:null;if(item&&canInteract(item)){nearbyItem=item;homeLife.showFurniture(item,furnitureByType.get(item.type));}else homeLife.closeContext();}}drag=null;updateGhost();});
+canvas.addEventListener('pointercancel',()=>{finishPathStroke();drag=null;hoverPointer=null;updateGhost();});
+canvas.addEventListener('pointerleave',()=>{if(!drag){hover=null;hoveredAction=null;hoverPointer=null;updateGhost();}});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(mode==='build')view.distance=THREE.MathUtils.clamp(view.distance+e.deltaY*.025,10,Math.max(600,(getWorldBounds(state).width+getWorldBounds(state).depth)*3));else if(!firstPerson)player.distance=THREE.MathUtils.clamp(player.distance+e.deltaY*.007,3,9);updateCamera();},{passive:false});
+function rotate(){if(selected==='move'){if(!moveSource){toast('Сначала выбери установленный объект');return;}if(moveSource.kind==='wall')moveAction.axis=moveAction.axis==='x'?'z':'x';else{rotation=(rotation+90)%360;moveAction.rotation=rotation;}showMovePreview();return;}if(furnitureByType.has(selected)||NATURE_BY_TYPE[selected]){rotation=(rotation+90)%360;toast(`Поворот детали: ${rotation}°`);}else{view.yaw+=Math.PI/2;updateCamera();}updateGhost();}
+
+function buildCatalog(){
+ const previewRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});previewRenderer.setSize(180,130);previewRenderer.setPixelRatio(1);previewRenderer.outputColorSpace=THREE.SRGBColorSpace;
+ const previewScene=new THREE.Scene();previewScene.add(new THREE.HemisphereLight('#fff5df','#7f9b87',2.3));const light=new THREE.DirectionalLight('#fff0dc',2.7);light.position.set(-3,5,4);previewScene.add(light);
+ const previewCamera=new THREE.OrthographicCamera(-1.15,1.15,.83,-.83,.1,15);previewCamera.position.set(2.8,2.1,3.4);previewCamera.lookAt(0,.75,0);
+ const objects=new THREE.Group();previewScene.add(objects);
+ for(const item of [...FURNITURE,...NATURE,...PATHS]){
+  const button=document.createElement('button');button.type='button';button.className='piece';button.dataset.piece=item.type;button.dataset.group=item.category;button.hidden=true;button.title=item.hint?`${item.label} · ${item.hint}`:item.label;button.setAttribute('aria-pressed','false');
+  const garden=!!NATURE_BY_TYPE[item.type];
+  const g=PATH_BY_TYPE[item.type]?addTrail({type:item.type,width:.8,points:[{x:-.75,z:.28},{x:-.35,z:.12},{x:0,z:.16},{x:.40,z:-.22},{x:.75,z:-.30}]},objects):(garden?addNatureVisual:addFurnitureVisual)({type:item.type,x:0,z:0,rotation:0},{THREE,parent:objects,box,blob,cylinder,mat});g.position.set(0,0,0);
+  if(garden){const bounds=new THREE.Box3().setFromObject(g),size=bounds.getSize(new THREE.Vector3()),factor=1.42/Math.max(size.y,size.x,size.z);g.scale.multiplyScalar(factor);g.position.y=.08;}
+  else if(item.mount==='ceiling'||item.mount==='surface'||item.type==='robotvacuum'||PATH_BY_TYPE[item.type]){const bounds=new THREE.Box3().setFromObject(g),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),factor=1.35/Math.max(size.x,size.y,size.z);g.scale.multiplyScalar(factor);g.position.set(-center.x*factor,.65-center.y*factor,-center.z*factor);}
+  previewRenderer.render(previewScene,previewCamera);
+  const thumbnail=document.createElement('img');thumbnail.src=previewRenderer.domElement.toDataURL('image/png');thumbnail.alt='';thumbnail.className='piece-art';thumbnail.draggable=false;
+  const label=document.createElement('span');label.textContent=item.label;button.append(thumbnail,label);$('#piece-grid').append(button);clearGroup(objects);
+ }
+ previewRenderer.dispose();previewRenderer.forceContextLoss();
+}
+function canMove(x,z){return canWalk(state,x,z)&&forest.canTraverse(x,z,.22)&&pets.canLeadTo(x,z);}
+function findDrySpawn(){return findSpawn(state,(x,z)=>forest.canTraverse(x,z,.22));}
+function updateCutaway(dt){
+ if(firstPerson){roofs.visible=state.roof;wallGroups.forEach(g=>g.scale.y=1);natureGroups.forEach(g=>g.visible=true);return;}
+ const inside=isInside(state,player.x,player.z);roofs.visible=!inside&&state.roof;
+ const dx=Math.sin(player.yaw),dz=Math.cos(player.yaw);
+ for(const g of wallGroups){const x=g.position.x-player.x,z=g.position.z-player.z;const inFront=x*dx+z*dz>-.15;const lateral=Math.abs(x*dz-z*dx);const hidden=inside&&inFront&&lateral<4.2&&Math.hypot(x,z)<7;g.scale.y=THREE.MathUtils.damp(g.scale.y,hidden?.14:1,14,dt);}
+ for(const g of natureGroups){const x=g.position.x-player.x,z=g.position.z-player.z,cx=camera.position.x-player.x,cz=camera.position.z-player.z,l=cx*cx+cz*cz,p=l?Math.max(0,Math.min(1,(x*cx+z*cz)/l)):0;const canopy=['pine','birch'].includes(g.userData.piece.type)?1.65:.65;g.visible=!(p>.08&&Math.hypot(x-cx*p,z-cz*p)<canopy);}
+}
+function itemPosition(item){const group=item.type==='robotvacuum'?furnitureGroups.find(g=>g.userData.piece===item):null;return group?{x:group.position.x,z:group.position.z}:{x:item.x+.5,z:item.z+.5};}
+function reachable(item){return lineClear(player,itemPosition(item));}
+function lineClear(from,to){
+ return !state.walls.some(w=>{if(w.type==='door')return false;const ax=w.axis==='x',denom=ax?to.z-from.z:to.x-from.x;if(Math.abs(denom)<.0001)return false;const t=((ax?w.z:w.x)-(ax?from.z:from.x))/denom;if(t<=0||t>=1)return false;const cross=(ax?from.x:from.z)+t*(ax?to.x-from.x:to.z-from.z);return cross>(ax?w.x:w.z)-.05&&cross<(ax?w.x:w.z)+1.05;});
+}
+function canInteract(item){const info=furnitureByType.get(item.type),pos=itemPosition(item);return info&&(info.interactive||info.activity||info.openable)&&Math.hypot(pos.x-player.x,pos.z-player.z)<1.7&&reachable(item);}
+function clearInput(){keys.clear();touchMoves.clear();moving=false;drag=null;}
+function setInteractionButtons(disabled){for(const id of ['inventory','use-held','stow-held','drop-gadget','jump-control'])if($('#'+id))$('#'+id).disabled=disabled;}
+function cancelInteraction(){if(!interaction)return;const old=interaction;interaction=null;avatar.clearGesture();$('#interaction-progress').hidden=true;setInteractionButtons(false);if(old.type==='toilet')stopActivity(true);}
+function startInteraction(type,{duration=1.5,label='',gesture='reach',finish=()=>{},target=null}={}){
+ if(mode!=='play'||interaction||fishing?.active||sleepRemaining||player.jumpHeight>.02)return false;
+ clearInput();homeLife?.close();if(target)player.facing=Math.atan2(player.x-target.x,player.z-target.z);
+ interaction={type,duration,left:duration,finish};avatar.playGesture(gesture,duration);setInteractionButtons(true);
+ $('#interaction-progress').hidden=false;$('#interaction-action').textContent=label;$('#interaction-meter').value=0;
+ return true;
+}
+function jump(){if(mode!=='play'||activity||interaction||fishing?.active||$('dialog[open]')||player.jumpHeight>0||player.jumpVelocity>0)return;player.jumpVelocity=5.5;}
+function stopActivity(force=false){
+ if(interaction?.type==='toilet'){cancelInteraction();return true;}
+ if(!activity)return true;
+ const pos=findStandPosition(activity.item,activity.stand,canMove,lineClear);
+ if(!pos&&!force){toast('Рядом нет места, чтобы встать. Освободи проход в строительстве.');return false;}
+ if(pos){player.x=pos.x;player.z=pos.z;}
+ activity=null;avatar.setPose(null);$('#activity-bar').hidden=true;sleepRemaining=0;$('#sleep-overlay').hidden=true;clearInput();return true;
+}
+function startActivity(item,pose,sleep=false){
+ if(isInPond(item.x+.5,item.z+.5,.22)){toast('Здесь вода. Поставь мебель на суше.');return false;}
+ if(interaction||fishing?.active||player.jumpHeight>.02||!canInteract(item)||!stopActivity())return false;
+ const stand={x:player.x,z:player.z};
+ activity={item,pose,stand,y:.13+(pose==='sit'?(furnitureByType.get(item.type)?.seatHeight??.42):.50)};
+ player.x=item.x+.5;player.z=item.z+.5;player.facing=(item.rotation||0)*Math.PI/180+Math.PI;
+ avatar.group.rotation.y=player.facing;avatar.setPose(pose);clearInput();homeLife.closeContext();
+ $('#activity-bar').hidden=false;$('#activity-label').textContent=pose==='sit'?'Ты сидишь':'Ты лежишь';
+ avatar.update(player,.04,false,activity.y);updateCamera();
+ if(sleep){sleepRemaining=3;$('#sleep-overlay').hidden=false;}else toast(pose==='sit'?'Устраивайся поудобнее · E — встать':'Можно отдохнуть · E — встать');
+ return true;
+}
+function wakeUp(morning=true){
+ if(!sleepRemaining)return;
+ sleepRemaining=0;$('#sleep-overlay').hidden=true;
+ if(morning){daylight.morning();needs.action('sleep');$$('[data-time]').forEach(b=>{b.classList.toggle('active',b.dataset.time===daylight.mode);b.setAttribute('aria-pressed',String(b.dataset.time===daylight.mode));});}
+ stopActivity();toast(morning?'Доброе утро! Сейчас 08:00.':'Ты проснулся');
+}
+function furnitureAction(type,source){
+ if(mode!=='play'||interaction||fishing?.active)return;
+ const item=state.furniture.find(f=>f.x===source.x&&f.z===source.z&&f.type===source.type);
+ if(!item||!canInteract(item)){homeLife.closeContext();toast('Подойди поближе к предмету');return;}
+ if(type==='inspect'){homeLife.showFurniture(item,furnitureByType.get(item.type));return;}
+ if(type==='take-gadget'){
+  if(!GADGETS.some(g=>g.id===item.type))return;
+  const next=applyPiece(state,{type:'erase',x:item.x,z:item.z,targetType:item.type});
+  if(next===state||!homeLife.receiveGadget(item.type))return;
+  history=[];$('#undo').disabled=true;state=next;rebuild();save();avatar.playGesture('reach',.8);homeLife.closeContext();toast(`${furnitureByType.get(item.type).label} — в руках`);return;
+ }
+ if(type==='sit'||type==='lie'||type==='sleep'){startActivity(item,type==='sit'?'sit':'lie',type==='sleep');return;}
+ if(type==='toilet'){
+  if(!startActivity(item,'sit'))return;
+  startInteraction('toilet',{duration:3,label:'В туалете',gesture:'read',finish:()=>{needs.action('toilet');stopActivity();toast('Теперь всё в порядке');}});return;
+ }
+ if(type==='play'){
+  if(!stopActivity())return;
+  if(!item.on){state=applyPiece(state,{type:'toggle',x:item.x,z:item.z,targetType:item.type});refreshFurnitureState(item);save();}
+  startInteraction('play',{duration:6,label:item.type==='tv'?'Смотришь телевизор':'Играешь',gesture:'play',target:{x:item.x+.5,z:item.z+.5},finish:()=>{needs.action('play');toast('Радость восстановлена');}});return;
+ }
+ const next=applyPiece(state,{type,x:item.x,z:item.z,targetType:item.type});
+ if(next!==state){
+  avatar.playGesture('reach',.8);const position=itemPosition(item);player.facing=Math.atan2(player.x-position.x,player.z-position.z);
+  state=next;const updated=refreshFurnitureState(item);
+  if(item.type==='robotvacuum'){robotVacuums.sync(state,furnitureGroups);toast(updated.on?'Робот начал уборку':'Уборка остановлена');}
+  save();homeLife.showFurniture(updated,furnitureByType.get(updated.type));
+  if(['foodbowl','waterbowl','litterbox'].includes(item.type)){pets.sync(state,furnitureGroups);toast(item.type==='litterbox'?'Лоток чистый':'Миска наполнена');}
+ }
+}
+function refreshFurnitureState(item){
+ const match=f=>f.x===item.x&&f.z===item.z&&f.type===item.type;
+ const updated=state.furniture.find(match),group=furnitureGroups.find(g=>match(g.userData.piece));
+ if(group&&updated){group.userData.piece=updated;updateFurnitureVisual(group,updated.on);}
+ return updated;
+}
+function dropGadget(id){
+ if(mode!=='play'||interaction||fishing?.active||sleepRemaining||!GADGETS.some(g=>g.id===id))return false;
+ const candidates=state.floors.filter(f=>Math.hypot(f.x+.5-player.x,f.z+.5-player.z)<2.2&&lineClear(player,{x:f.x+.5,z:f.z+.5})&&!state.furniture.some(p=>p.x===f.x&&p.z===f.z&&furnitureByType.get(p.type)?.mount==='surface'));
+ candidates.sort((a,b)=>(supportHeight(b)>0?1:0)-(supportHeight(a)>0?1:0)||Math.hypot(a.x+.5-player.x,a.z+.5-player.z)-Math.hypot(b.x+.5-player.x,b.z+.5-player.z));
+ if(!candidates.length){toast('Рядом нужен свободный стол или клетка пола');return false;}
+ const p=candidates[0],next=applyPiece(state,{type:id,x:p.x,z:p.z,rotation:Math.round((player.facing+Math.PI)*180/Math.PI/90)*90});
+ if(next===state)return false;history=[];$('#undo').disabled=true;state=next;rebuild();save();avatar.playGesture('reach',.8);toast('Предмет положен рядом');return true;
+}
+function useGadget(id){
+ if(mode!=='play'||interaction||fishing?.active||sleepRemaining)return false;
+ if(id==='tvremote'){
+  const tv=state.furniture.filter(f=>f.type==='tv'&&Math.hypot(f.x+.5-player.x,f.z+.5-player.z)<7&&reachable(f)).sort((a,b)=>Math.hypot(a.x+.5-player.x,a.z+.5-player.z)-Math.hypot(b.x+.5-player.x,b.z+.5-player.z))[0];
+  if(!tv){toast('Наведи пульт на телевизор поблизости');return false;}
+  state=applyPiece(state,{type:'toggle',x:tv.x,z:tv.z,targetType:'tv'});const updated=refreshFurnitureState(tv);save();avatar.playGesture('reach',.7);toast(updated.on?'Телевизор включён':'Телевизор выключен');return true;
+ }
+ const label={iphone:'Играешь на iPhone',tablet:'Играешь на планшете',headphones:'Слушаешь музыку'}[id];
+ return !!label&&startInteraction('gadget',{duration:4,label,gesture:id==='headphones'?'read':'play',finish:()=>{needs.action('play');toast('Немного отдыха — радости стало больше');}});
+}
+let outfitPreview;
+function renderOutfit(id,canvas){
+ if(!outfitPreview){
+  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});renderer.setSize(300,400);renderer.outputColorSpace=THREE.SRGBColorSpace;
+  const scene=new THREE.Scene();scene.add(new THREE.HemisphereLight('#fff5df','#849d84',2.4));const light=new THREE.DirectionalLight('#fff5e5',2.6);light.position.set(-3,4,-4);scene.add(light);
+  const camera=new THREE.PerspectiveCamera(32,.75,.1,15);camera.position.set(2,1.5,-3.3);camera.lookAt(0,.8,0);
+  const model=createAvatar({scene,appearance});model.group.visible=true;outfitPreview={renderer,scene,camera,model};
+ }
+ const v=outfitPreview;v.model.setOutfit(id);v.model.update({x:0,z:0,facing:0,yaw:0,bob:0},1,false,0);v.renderer.render(v.scene,v.camera);
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(v.renderer.domElement,0,0,canvas.width,canvas.height);
+}
+function updateInteraction(){
+ if(activity||interaction||fishing?.active){nearbyItem=null;petPrompt=null;$('#interact').hidden=true;$('#interaction-hint').hidden=true;return;}
+ nearbyItem=state.furniture.filter(canInteract).sort((a,b)=>{const pa=itemPosition(a),pb=itemPosition(b);return Math.hypot(pa.x-player.x,pa.z-player.z)-Math.hypot(pb.x-player.x,pb.z-player.z);})[0]||null;
+ if(homeLife.context&&!canInteract(homeLife.context.item))homeLife.closeContext();
+ const careNeedsAttention=nearbyItem&&['foodbowl','waterbowl','litterbox'].includes(nearbyItem.type)&&!nearbyItem.on;
+ petPrompt=careNeedsAttention?null:pets.getInteraction(player);
+ $('#interact').hidden=!nearbyItem&&!petPrompt;$('#interaction-hint').hidden=!nearbyItem&&!petPrompt;
+ if(petPrompt)$('#interaction-hint').textContent=petPrompt;
+ else if(nearbyItem){const info=furnitureByType.get(nearbyItem.type);$('#interaction-hint').textContent=info.label+' · E — действия';}
+}
+function interact(){
+ if(mode!=='play')return;
+ if(fishing?.active){fishing.action();return;}
+ if(interaction){cancelInteraction();return;}
+ if(activity){if(sleepRemaining)wakeUp(false);else stopActivity();return;}
+ if(homeLife.context){homeLife.closeContext();return;}
+ pets.unlockAudio();
+ if(petPrompt){const target=pets.getInteractionTarget(player);if(pets.interact(player)){startInteraction(target?.kind==='pet'?'pet':'clean',{duration:target?.kind==='pet'?2:1,label:target?.kind==='pet'?'Гладишь питомца':'Убираешь',gesture:target?.kind==='pet'?'pet':'reach',target,finish:()=>{if(target?.kind==='pet')needs.action('pet');}});updateInteraction();return;}}
+ if(!nearbyItem){fishing?.action();return;}const item=nearbyItem;const info=furnitureByType.get(item.type);
+ if(['foodbowl','waterbowl','litterbox'].includes(item.type))furnitureAction('toggle',item);
+ else homeLife.showFurniture(item,info);
+ updateInteraction();
+}
+needs=createPlayerNeeds({onNotice:toast,storageBackend,onStorageError:storageError});
+homeLife=createHomeLife({storageBackend,onStorageError:storageError,getNearbyObjects:item=>state.furniture.filter(f=>f.x===item.x&&f.z===item.z&&f.type!==item.type&&canInteract(f)).map(f=>({item:f,label:furnitureByType.get(f.type).label})),onAction:furnitureAction,onDropGadget:dropGadget,onUseGadget:useGadget,onOutfit:id=>avatar.setOutfit(id),onHeld:id=>avatar.setHeldItem(id),onGesture:type=>avatar.playGesture(type==='change'?'reach':type,.8),onRead:()=>{needs.action('read');avatar.playGesture('read',2);},onConsume:(id,finish)=>{const type=FOODS.find(f=>f.id===id)?.drink?'drink':'eat';return startInteraction(type,{duration:2,label:type==='drink'?'Пьёшь':'Ешь',gesture:type,finish:()=>{if(finish())needs.action(type,{foodId:id});}});},renderOutfit,clearInput,toast});
+fishing=createFishing({THREE,scene,avatar,getPlayer:()=>player,
+ getSpot:()=>{if(mode!=='play'||activity||interaction||sleepRemaining||player.jumpHeight>.02||!canMove(player.x,player.z)||isInside(state,player.x,player.z))return null;const spot=getFishingSpot(player.x,player.z);return spot&&lineClear(player,spot.target)?spot:null;},
+ onStart:()=>{if(mode!=='play'||interaction||activity||sleepRemaining)return false;clearInput();homeLife.close();setInteractionButtons(true);player.facing=Math.atan2(player.x-POND.x,player.z-POND.z);player.yaw=player.facing;updateCamera();return true;},
+ onStop:()=>{clearInput();setInteractionButtons(false);const held=homeLife.state.held;avatar.setHeldItem(held?.kind==='book'?'book':held?.kind==='fish'?'fish':held?.id||null);},
+ onCatch:result=>{if(!homeLife.receiveFish(result)){toast('В рюкзаке уже много рыбы этого вида');return false;}needs.action('read');save();return true;},onNotice:toast
+});
+expansionUI=createExpansionUI({THREE,scene,getState:()=>state,onRemove:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'remove-expansion',cx,cz}));if(changed){fitMap(true);toast('Участок убран · Ctrl+Z — вернуть');}return changed;},onExpand:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'expand',cx,cz}));if(changed){fitMap(true);toast('Добавлен участок 64 × 64 м с новым лесом · Ctrl+Z — отменить');}return changed;},onToggle:active=>{finishPathStroke();cancelMove();hoverPointer=null;panMode=false;$('#pan-mode').setAttribute('aria-pressed','false');$('#pan-mode').classList.remove('active');if(active)fitMap(true);updateHint();updateGhost();},onFocus:(cx,cz)=>{const p=tileOrigin(cx,cz);view.target.set(p.x+TILE_SIZE/2,.3,p.z+TILE_SIZE/2);view.distance=60;view.pitch=.85;updateCamera();}});
+buildCatalog();
+$('#mode-toggle').addEventListener('click',()=>setMode(mode==='build'?'play':'build'));
+$('#pets-toggle').addEventListener('click',()=>{const details=$('#pet-details');details.hidden=!details.hidden;$('#pets-toggle').setAttribute('aria-expanded',String(!details.hidden));});
+$$('[data-piece]').forEach(b=>b.addEventListener('click',()=>selectPiece(b.dataset.piece)));
+$$('[data-category]').forEach(b=>b.addEventListener('click',()=>{
+ const category=b.dataset.category;$$('[data-category]').forEach(btn=>{btn.classList.toggle('active',btn===b);btn.setAttribute('aria-pressed',String(btn===b));});
+ $$('[data-piece]').forEach(btn=>{btn.hidden=btn.dataset.group!==category;});
+ $('#materials').hidden=category!=='structure';selectPiece($$('[data-piece]').find(btn=>!btn.hidden)?.dataset.piece||'floor');
+}));
+$$('[data-material]').forEach(b=>b.addEventListener('click',()=>{material=b.dataset.material;$('#material-name').textContent=({cream:'Сливочный',brick:'Терракота',wood:'Дерево'})[material];$$('[data-material]').forEach(btn=>{btn.classList.toggle('active',btn===b);btn.setAttribute('aria-pressed',String(btn===b));});toast(({cream:'Светлая штукатурка · дубовый пол',brick:'Терракотовый кирпич · каменный пол',wood:'Деревянные стены · дубовый пол'})[material]);updateGhost();}));
+$('#undo').addEventListener('click',undo);$('#erase').addEventListener('click',()=>selectPiece(selected==='erase'?'floor':'erase'));
+$('#move-tool').addEventListener('click',()=>{panMode=false;$('#pan-mode').classList.remove('active');$('#pan-mode').setAttribute('aria-pressed','false');selectPiece(selected==='move'?'floor':'move');});
+$('#move-rotate').addEventListener('click',rotate);$('#move-cancel').addEventListener('click',()=>{cancelMove();updateHint();});$('#move-place').addEventListener('click',finishMove);
+$('#stand-up').addEventListener('click',()=>stopActivity());$('#wake-up').addEventListener('click',()=>wakeUp(false));
+function toggleLeash(){if(mode!=='play'||sleepRemaining||fishing?.active)return;if(activity){toast('Сначала встань с мебели');return;}if(!pets.toggleLeash(player))toast('Подойди поближе к собаке');petHudTimer=0;updatePetHud(0);}
+$('#leash-toggle').addEventListener('click',toggleLeash);
+$('#roof-toggle').addEventListener('click',()=>{roofVisible=!roofVisible;roofs.visible=roofVisible;$('#roof-toggle').classList.toggle('active',roofVisible);$('#roof-toggle').setAttribute('aria-pressed',String(roofVisible));toast(roofVisible?(state.roof?'Крыша видна':'Добавь крышу в мастерской'):'Крыша скрыта для строительства');});
+$('#zoom-in').addEventListener('click',()=>{view.distance=Math.max(10,view.distance-3);updateCamera();});
+$('#zoom-out').addEventListener('click',()=>{view.distance=Math.min(Math.max(600,(getWorldBounds(state).width+getWorldBounds(state).depth)*3),view.distance+Math.max(4,view.distance*.12));updateCamera();});
+$('#reset-view').addEventListener('click',()=>{view.yaw=Math.PI*.22;view.pitch=.72;view.distance=24;view.target.set(8,.3,8);updateCamera();});
+$('#rotate-view').addEventListener('click',rotate);
+$('#home-view').addEventListener('click',()=>$('#reset-view').click());
+$('#map-toggle').addEventListener('click',()=>{fitMap(expansionUI?.active);toast('Вся твоя карта · «К поляне» вернёт к дому');});
+$('#pan-mode').addEventListener('click',()=>{panMode=!panMode;$('#pan-mode').classList.toggle('active',panMode);$('#pan-mode').setAttribute('aria-pressed',String(panMode));toast(panMode?'Перетаскивай участок, чтобы перемещать камеру':'Можно снова ставить детали');updateGhost();});
+$('#interact').addEventListener('click',interact);
+$('#camera-view').addEventListener('click',toggleCameraView);
+$('#jump-control').addEventListener('click',jump);$('#cancel-interaction').addEventListener('click',cancelInteraction);
+ $('#pet-sound').addEventListener('click',()=>{petSound=!petSound;pets.setSound(petSound);pets.unlockAudio();updatePetSound();try{localStorage.setItem('domik-pet-sound',petSound?'on':'off');}catch{}});
+ addEventListener('pointerdown',()=>pets.unlockAudio());
+ addEventListener('keydown',()=>pets.unlockAudio());
+$$('[data-time]').forEach(b=>{b.classList.toggle('active',b.dataset.time===daylight.mode);b.setAttribute('aria-pressed',String(b.dataset.time===daylight.mode));b.addEventListener('click',()=>{daylight.setMode(b.dataset.time);$$('[data-time]').forEach(btn=>{btn.classList.toggle('active',btn===b);btn.setAttribute('aria-pressed',String(btn===b));});toast(b.dataset.time==='auto'?'Время идёт само. Полные сутки — 4 минуты.':b.dataset.time==='night'?'Ночь в лесу. В доме и вдоль тропинки горит свет.':'Солнечный день на лесной поляне');});});
+$('#help').addEventListener('click',()=>$('#help-dialog').showModal());
+createWorldBackup({parent:$('.header-right'),getWorld:()=>state,onNotice:toast,iconOnly:true,allowImport:false,
+ onOpen:()=>{cancelMove();clearInput();saveSession(true);}
+});
+$('#main-menu-button').addEventListener('click',exitToMenu);
+addEventListener('keydown',e=>{
+ if($('dialog[open]'))return;
+ if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+ if(e.code==='Escape'){if(!$('#pet-details').hidden){$('#pet-details').hidden=true;$('#pets-toggle').setAttribute('aria-expanded','false');$('#pets-toggle').focus();return;}if(fishing?.active){fishing.cancel();return;}if(pathStroke){pathStroke=null;clearGroup(trailPreview);drag=null;return;}if(expansionUI?.active)expansionUI.setActive(false);else if(interaction)cancelInteraction();else if(sleepRemaining)wakeUp(false);else if(activity)stopActivity();else if(homeLife.context)homeLife.closeContext();else if(moveSource){cancelMove();updateHint();}else if(mode==='play')setMode('build');return;}
+ if(mode==='build'){
+  if(/^Digit[1-5]$/.test(e.code)){const items=$$('[data-piece]').filter(b=>!b.hidden);const item=items[Number(e.code.slice(-1))-1];if(item)selectPiece(item.dataset.piece);}
+  if(e.code==='KeyZ'&&(e.ctrlKey||e.metaKey)){e.preventDefault();undo();}
+  if(e.code==='KeyX')selectPiece(selected==='erase'?'floor':'erase');
+  if(e.code==='KeyR')rotate();
+  if(e.code==='KeyM'&&!e.repeat)$('#move-tool').click();
+  if(e.code==='KeyP')setMode('play');
+ }else{if(e.code==='KeyV'){if(!e.repeat)toggleCameraView();}else if(e.code==='KeyF'&&!e.repeat){if(!fishing?.action())toast('Для рыбалки подойди к берегу озера');}else if(e.code==='KeyE'&&!e.repeat)interact();else if(e.code==='KeyL'&&!e.repeat)toggleLeash();else if(e.code==='KeyI'&&!e.repeat&&!sleepRemaining&&!interaction&&!fishing?.active){clearInput();homeLife.inventory();}else if(e.code==='Space'&&!e.repeat){if(activity)stopActivity();else jump();}else keys.add(e.code);}
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>{finishPathStroke();keys.clear();touchMoves.clear();drag=null;});
+document.addEventListener('visibilitychange',()=>{finishPathStroke();keys.clear();touchMoves.clear();drag=null;if(document.hidden)saveSession();});
+addEventListener('pagehide',()=>{if(!exiting)saveSession(true);});
+addEventListener('beforeunload',()=>{if(!exiting)saveSession(true);});
+$$('[data-move], [data-look]').forEach(b=>{
+ const action=b.dataset.move||`look-${b.dataset.look}`;
+ let pressedAt=0;
+ b.addEventListener('pointerdown',e=>{e.preventDefault();if(mode!=='play'||interaction||fishing?.active||sleepRemaining||$('dialog[open]'))return;if(activity&&!action.startsWith('look-')){if(!stopActivity())return;}pressedAt=performance.now();b.setPointerCapture(e.pointerId);touchMoves.add(action);});
+ b.addEventListener('pointerup',()=>{if(mode!=='play'||interaction||fishing?.active||sleepRemaining||$('dialog[open]')||performance.now()-pressedAt>180)return;if(action.startsWith('look-')){player.yaw+=action==='look-left'?.18:-.18;return;}const f=action==='forward'?1:action==='back'?-1:0,s=action==='right'?1:action==='left'?-1:0;
+  for(let i=0;i<6;i++){const dx=(-Math.sin(player.yaw)*f+Math.cos(player.yaw)*s)*.05,dz=(-Math.cos(player.yaw)*f-Math.sin(player.yaw)*s)*.05;if(canMove(player.x+dx,player.z))player.x+=dx;if(canMove(player.x,player.z+dz))player.z+=dz;player.facing=Math.atan2(-dx,-dz);}
+ });
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>touchMoves.delete(action));
+});
+let lastTime=performance.now();
+function tick(time){
+ if(exiting)return;
+ const dt=document.hidden?0:Math.max(0,Math.min((time-lastTime)/1000,.04));lastTime=time;
+ needs.update(dt,{playing:mode==='play',running:moving&&keys.has('ShiftLeft'),resting:!!activity});
+ if(mode==='play'&&!$('dialog[open]')&&(player.jumpHeight>0||player.jumpVelocity>0)){player.jumpVelocity-=15*dt;player.jumpHeight=Math.max(0,player.jumpHeight+player.jumpVelocity*dt);if(player.jumpHeight===0)player.jumpVelocity=0;}
+ if(interaction&&mode==='play'){interaction.left-=dt;$('#interaction-meter').value=1-interaction.left/interaction.duration;if(interaction.left<=0){const complete=interaction.finish;interaction=null;avatar.clearGesture();$('#interaction-progress').hidden=true;setInteractionButtons(false);complete();}}
+ if(mode==='play'&&!$('dialog[open]')){
+  const forward=Number(keys.has('KeyW')||keys.has('ArrowUp')||touchMoves.has('forward'))-Number(keys.has('KeyS')||keys.has('ArrowDown')||touchMoves.has('back'));
+  const side=Number(keys.has('KeyD')||touchMoves.has('right'))-Number(keys.has('KeyA')||touchMoves.has('left'));
+  const look=Number(keys.has('ArrowLeft')||touchMoves.has('look-left'))-Number(keys.has('ArrowRight')||touchMoves.has('look-right'));
+  player.yaw+=look*dt*1.6;
+  moving=!!(forward||side);
+  if(sleepRemaining||interaction||fishing?.active)moving=false;
+  if(moving&&activity&&!stopActivity())moving=false;
+  if(moving){const speed=(keys.has('ShiftLeft')?5.2:2.6)*dt/Math.max(1,Math.hypot(forward,side));const dx=(-Math.sin(player.yaw)*forward+Math.cos(player.yaw)*side)*speed,dz=(-Math.cos(player.yaw)*forward-Math.sin(player.yaw)*side)*speed;
+   // Axis-separated circle collision lets the player slide along walls.
+   if(canMove(player.x+dx,player.z))player.x+=dx;
+   if(canMove(player.x,player.z+dz))player.z+=dz;
+   player.facing=Math.atan2(-dx,-dz);player.bob+=dt*(keys.has('ShiftLeft')?14:10);
+  }
+  $('#location').textContent=isInside(state,player.x,player.z)?'Ты дома':getFishingSpot(player.x,player.z,{maxDistance:4})?'У озера':(player.x<0||player.x>16||player.z<0||player.z>16)?'В лесу':'На лесной поляне';updateCamera();avatar.update(player,dt,moving,activity?.y??(isInside(state,player.x,player.z)?.13:0));updateInteraction();updateCutaway(dt);
+ }
+ if(mode==='play'&&$('dialog[open]'))avatar.update(player,dt,false,activity?.y??(isInside(state,player.x,player.z)?.13:0));
+ if(sleepRemaining){sleepRemaining-=dt;if(sleepRemaining<=0){sleepRemaining=.001;wakeUp();}}
+ for(const g of furnitureGroups){updateFurnitureOpen(g,g.userData.piece.open,dt);updateFurnitureMotion(g,mode==='play'?dt:0);}
+ robotVacuums.update($('dialog[open]')?0:dt,{playing:mode==='play',player});
+ const cleaningRobots=robotVacuums.getStatus();
+ for(const d of doorLeaves){const open=mode==='play'&&(Math.hypot(player.x-d.x,player.z-d.z)<1.65||pets.isNear(d.x,d.z,1)||cleaningRobots.some(r=>Math.hypot(r.x-d.x,r.z-d.z)<1));d.leaf.rotation.y=THREE.MathUtils.damp(d.leaf.rotation.y,open?-Math.PI*.48:0,8,dt);}
+ pets.update(dt,time/1000,{playing:mode==='play'&&!$('dialog[open]'),mode,player,hand:avatar.getHandPosition()});
+ wildlife.update(dt,{playing:mode==='play'&&!$('dialog[open]'),player});
+ fishing.update(dt,{playing:mode==='play',paused:document.hidden||!!$('dialog[open]'),time:time/1000});
+ if(petChanges.length){let next=state;for(const action of petChanges.splice(0))next=applyPiece(next,action);if(next!==state){state=next;rebuild();save();}}
+ updatePetHud(dt);
+ const lightState=daylight.update(dt,mode==='play'?player:view.target);if(mode==='build'){scene.fog.near=Math.max(35,view.distance*1.05);scene.fog.far=Math.max(110,view.distance*2.2);}$('#clock-label').textContent=lightState.label;document.body.classList.toggle('night',lightState.night>.5);forest.update({night:lightState.night,time:time/1000,camera,player,playing:mode==='play'});
+ renderer.render(scene,camera);requestAnimationFrame(tick);
+}
+rebuild();resize();updateViewControl();updateHint();selectPiece('floor');
+if(savedPlayer){
+ if(savedPlayer.view){
+  const v=savedPlayer.view;
+  if(Number.isFinite(v.yaw))view.yaw=v.yaw;
+  if(Number.isFinite(v.pitch))view.pitch=THREE.MathUtils.clamp(v.pitch,.25,1.4);
+  if(Number.isFinite(v.distance))view.distance=THREE.MathUtils.clamp(v.distance,10,Math.max(600,(getWorldBounds(state).width+getWorldBounds(state).depth)*3));
+  for(const key of ['x','y','z'])if(Number.isFinite(v.target?.[key]))view.target[key]=v.target[key];
+ }
+ if(savedPlayer.mode==='play')setMode('play');
+ if(Number.isFinite(savedPlayer.x)&&Number.isFinite(savedPlayer.z)&&canMove(savedPlayer.x,savedPlayer.z)){player.x=savedPlayer.x;player.z=savedPlayer.z;}
+ for(const key of ['yaw','pitch','firstPitch','distance','facing'])if(Number.isFinite(savedPlayer[key]))player[key]=savedPlayer[key];
+ player.pitch=THREE.MathUtils.clamp(player.pitch,.15,1.15);player.firstPitch=THREE.MathUtils.clamp(player.firstPitch,-1.25,1.25);player.distance=THREE.MathUtils.clamp(player.distance,3,9);
+ updateViewControl();updateCamera();
+}
+sessionReady=true;saveSession();
+const autosaveTimer=setInterval(()=>{if(!exiting)saveSession();},10000);
+requestAnimationFrame(tick);
+return {save:saveSession,exitToMenu};
+}

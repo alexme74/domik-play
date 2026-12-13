@@ -1,0 +1,83 @@
+import {HAIR_STYLES,EYE_SHAPES,HAIR_COLORS,SKIN_TONES,EYE_COLORS,MIN_AGE,MAX_AGE,normalizeAppearance} from './appearance.js';
+import {OUTFITS} from './wardrobe.js';
+
+const choices=options=>Object.entries(options).map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
+function palette(key,label,colors){
+ return `<div class="palette" role="group" aria-label="${label}"><div>${label}<small></small></div><div class="swatches">${Object.entries(colors).map(([id,[name,color]])=>
+  `<button type="button" data-field="${key}" data-choice="${id}" title="${name}" aria-label="${label} — ${name}" style="background:${color}"></button>`).join('')}</div></div>`;
+}
+function clothes(){
+ const groups=new Map();
+ for(const item of OUTFITS){
+  if(!groups.has(item.category))groups.set(item.category,{});
+  groups.get(item.category)[item.id]=item.label;
+ }
+ return [...groups].map(([name,items])=>`<optgroup label="${name}">${choices(items)}</optgroup>`).join('');
+}
+
+export function createCharacterEditor(form,before){
+ const appearance=normalizeAppearance();
+ const stage=document.createElement('div'),fields=document.createElement('div');
+ stage.className='character-stage';fields.className='character-fields';
+ stage.innerHTML=`<svg class="portrait-woods" aria-hidden="true" viewBox="0 0 380 460" preserveAspectRatio="none">
+ <defs><path id="pine" d="M0 0 -28 70 -19 68 -39 112 -25 110 -51 164 -4 159 -4 183 4 183 4 159 51 164 25 110 39 112 19 68 28 70Z"/></defs>
+ <path d="M0 241Q92 176 208 232T380 170V460H0Z" fill="#c4d7be"/>
+ <path d="M0 230Q87 270 231 204T380 197V460H0Z" fill="#aec8ac"/>
+ <g fill="#8caf92"><use href="#pine" transform="translate(66 175) scale(.79)"/><use href="#pine" transform="translate(302 163) scale(.84)"/></g>
+ <g fill="#68947c"><use href="#pine" transform="translate(0 94) scale(1.5)"/><use href="#pine" transform="translate(372 113) scale(1.3)"/></g>
+ <path d="M0 334 Q115 291 251 329 T380 301V460H0Z" fill="#b6cc93"/>
+ <path d="M0 358 Q157 421 380 335V460H0Z" fill="#9bb983"/>
+ <g fill="#fff4cc"><circle cx="86" cy="360" r="3"/><circle cx="69" cy="355" r="2"/><circle cx="88" cy="386" r="2"/><circle cx="280" cy="371" r="3"/><circle cx="298" cy="380" r="2"/><circle cx="312" cy="345" r="2"/></g>
+ </svg><div class="model-shadow"></div><canvas aria-label="Персонаж. Потяни, чтобы повернуть"></canvas>
+ <div class="portrait-tools switch"><button type="button" data-zoom="body">В полный рост</button><button type="button" data-zoom="face">Лицо</button></div>
+ <button type="button" class="turn left" aria-label="Повернуть влево">↶</button><button type="button" class="turn right" aria-label="Повернуть вправо">↷</button>`;
+ fields.innerHTML=`<div class="character-pair"><div>Пол<div class="switch"><button type="button" data-field="sex" data-choice="male">Мужской</button><button type="button" data-field="sex" data-choice="female">Женский</button></div></div>
+ <div><label for="age">Возраст</label><div class="stepper"><button type="button" aria-label="Младше">−</button><input id="age" type="number" required min="${MIN_AGE}" max="${MAX_AGE}" value="${appearance.age}"><button type="button" aria-label="Старше">+</button></div></div></div>
+ <div class="character-pair"><label>Причёска<select id="hair">${choices(HAIR_STYLES)}</select></label><label>Разрез глаз<select id="eyeShape">${choices(EYE_SHAPES)}</select></label></div>
+ ${palette('hairColor','Цвет волос',HAIR_COLORS)}${palette('skin','Цвет кожи',SKIN_TONES)}${palette('eyeColor','Цвет глаз',EYE_COLORS)}
+ <div><label for="outfit">Одежда</label><div class="stepper"><button type="button" aria-label="Предыдущий наряд">‹</button><select id="outfit">${clothes()}</select><button type="button" aria-label="Следующий наряд">›</button></div></div>`;
+ form.insertBefore(stage,before);form.insertBefore(fields,before);
+ const age=fields.querySelector('#age'),outfit=fields.querySelector('#outfit'),canvas=stage.querySelector('canvas');
+ outfit.value='mint-hoodie';
+ let preview,portrait=false,rotation=0,drag,closed=false;
+ const value=()=>({appearance:normalizeAppearance(appearance),outfit:outfit.value});
+ function render(){
+  stage.classList.toggle('portrait',portrait);
+  for(const btn of stage.querySelectorAll('[data-zoom]'))btn.setAttribute('aria-pressed',String(portrait===(btn.dataset.zoom==='face')));
+  for(const btn of fields.querySelectorAll('[data-choice]')){
+   const active=appearance[btn.dataset.field]===btn.dataset.choice;
+   btn.setAttribute('aria-pressed',String(active));
+   if(active&&btn.title)btn.closest('.palette').querySelector('small').textContent=btn.title;
+  }
+  preview?.render({...value(),portrait,rotation});
+ }
+ for(const btn of stage.querySelectorAll('[data-zoom]'))btn.onclick=()=>{portrait=btn.dataset.zoom==='face';render();};
+ for(const btn of fields.querySelectorAll('[data-choice]'))btn.onclick=()=>{
+  appearance[btn.dataset.field]=btn.dataset.choice;
+  if(btn.dataset.field==='eyeColor'){portrait=true;rotation=0;}
+  render();
+ };
+ age.oninput=()=>{if(age.validity.valid){appearance.age=Number(age.value);render();}};
+ for(const key of ['hair','eyeShape']){
+  const select=fields.querySelector('#'+key);
+  select.onchange=()=>{appearance[key]=select.value;portrait=true;rotation=0;render();};
+ }
+ outfit.onchange=()=>{portrait=false;rotation=0;render();};
+ for(const [i,btn] of fields.querySelectorAll('.stepper button').entries()){
+  btn.onclick=()=>{
+   const delta=i%2?1:-1;
+   if(i<2){age.value=Math.min(MAX_AGE,Math.max(MIN_AGE,appearance.age+delta));age.oninput();}
+   else{outfit.selectedIndex=(outfit.selectedIndex+delta+OUTFITS.length)%OUTFITS.length;outfit.onchange();}
+  };
+ }
+ for(const btn of stage.querySelectorAll('.turn'))btn.onclick=()=>{rotation+=(btn.classList.contains('left')?-1:1)*Math.PI/4;render();};
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,rotation};};
+ canvas.onpointermove=e=>{if(drag){rotation=drag.rotation+(e.clientX-drag.x)*.016;render();}};
+ canvas.onlostpointercapture=()=>{drag=null;};
+ render();
+ import('./character-preview.js').then(({createCharacterPreview})=>{
+  if(closed)return;
+  preview=createCharacterPreview(canvas);render();
+ }).catch(()=>{if(!closed){const note=document.createElement('span');note.textContent='Для просмотра нужен WebGL';stage.append(note);}});
+ return {get value(){return value();},destroy(){closed=true;preview?.destroy();stage.remove();fields.remove();}};
+}
