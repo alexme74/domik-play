@@ -1,3 +1,5 @@
+import {isBuggy} from './buggy.js?v=hood1';
+import {buildBuggy} from './buggy-visual.js?v=hood1';
 import { FURNITURE_BY_TYPE } from './catalog.js';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js';
@@ -55,6 +57,7 @@ export function addFurnitureVisual(item, ctx) {
   g.rotation.y = (item.rotation || 0) * Math.PI / 180;
   g.userData = {kind:'furniture',piece:item,toggleParts:[],waterParts:[],powerParts:[],offParts:[],openDoors:[]};
   parent.add(g);
+  if(isBuggy(item.type))return buildBuggy(g,item,{...ctx,box});
   const cream='#f5ecda', oak='#c79b68', walnut='#775d48', ink='#263c3d', metal='#aebfc1', white='#f2f4e9';
   const B=(x,y,z,w,h,d,c,extra)=>box(g,x,y,z,w,h,d,c,extra);
   const C=(x,y,z,r1,r2,h,c,n=12)=>cylinder(g,x,y,z,r1,r2,h,c,n);

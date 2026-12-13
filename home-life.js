@@ -1,7 +1,7 @@
 import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=grove1';
 import {FISH} from './fishing-model.js';
 import {outfitsFor,normalizeOutfit} from './wardrobe.js?v=grove1';
-import {shirtIcon} from './tailor.js?v=grove1';
+import {shirtIcon} from './tailor.js?v=hood1';
 import {GADGETS} from './gadgets.js';
 
 export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){

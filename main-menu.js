@@ -1,6 +1,6 @@
 import {wordmark,mapStamp} from './story-art.js';
-import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js';
-import { countPieces } from './model.js';
+import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js?v=hood1';
+import { countPieces } from './model.js?v=hood1';
 
 const ICONS = {
  key: '<circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-4 4 3 3m-1-5 3 3"/>',
@@ -82,7 +82,11 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  if(online)form.append(visitInstead);
  const passLabel=element('label','main-menu-label','Пароль мира');passLabel.htmlFor='world-password';
  password.type='password';password.id='world-password';password.required=true;password.maxLength=128;
- const passNote=element('p','access-note','Название видят все. Пароль владельца даёт право строить. Гостевой вход можно открыть в игре.');
+ const passNote=element('div','access-note');
+ const invite=element('label','invite-guests');
+ const allowGuests=element('input');allowGuests.type='checkbox';
+ invite.append(allowGuests,element('span','','Пускать гостей без пароля'));
+ passNote.append(invite,element('span','','Название видят все. Строить можно по паролю с любого устройства.'));
  const identity=element('div','world-identity');
  if(online){
   nameInput.placeholder='Придумай название';
@@ -162,6 +166,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    password.value='';password.minLength=mode==='unlock'?1:8;
    password.placeholder=mode==='unlock'?'Введи пароль':'От 8 символов';
    password.autocomplete=mode==='unlock'?'current-password':'new-password';
+   allowGuests.checked=mode==='create';
    passNote.hidden=mode==='unlock';
    passLabel.textContent=mode==='unlock'?'Пароль владельца':'Пароль мира';
    visitInstead.hidden=mode!=='unlock'||!selected?.guestEnabled;
@@ -285,7 +290,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   const name = nameInput.value.trim();
   if (!name) { nameInput.setCustomValidity('Придумай название для своего мира.'); nameInput.reportValidity(); return; }
   if (formMode === 'import' && !pendingBackup) { showError('Выбери файл карты ещё раз.'); return; }
-  run(() => online ? online.create(name,password.value,formMode==='import'?pendingBackup.world:undefined,editor?.value) :
+  run(() => online ? online.create(name,password.value,formMode==='import'?pendingBackup.world:undefined,editor?.value,allowGuests.checked) :
    formMode === 'import' ? onImport(name, pendingBackup.world) : onCreate(name, editor?.value));
  });
  nameInput.addEventListener('input', () => nameInput.setCustomValidity(''));

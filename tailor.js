@@ -45,6 +45,14 @@ function patch(o){
 export function shirtIcon(o){
  const trim=o.accent||white, dress=o.style==='dress',suit=o.style==='overalls';
  const art=patch(o).map(([color,d])=>`<path fill="${color}" d="${d}"/>`).join('');
+ if(o.style==='hoodie')return `<svg class="shirt-icon" viewBox="0 0 84 80" aria-hidden="true">
+ <g stroke="#233544" stroke-opacity=".24" stroke-width="1.3" stroke-linejoin="round">
+ <path fill="${o.top}" d="M22 20Q21 3 41 2Q61 3 62 20L70 24Q75 30 80 58L67 63L60 40L62 73Q42 77 22 73L24 40L17 63L4 58Q10 26 14 24Z"/>
+ <path fill="#243842" opacity=".35" d="M28 17C31 4 53 4 56 17Q42 28 28 17Z"/>
+ <path fill="${trim}" d="M22 16Q42 29 62 16Q61 23 42 28Q24 23 22 16ZM4 58L17 62L15 68L3 64ZM80 58L67 62L69 68L81 64ZM22 68Q42 71 62 68V73Q42 77 22 73Z"/>
+ <path d="M27 65Q32 61 33 55H51Q52 61 57 65Z" fill="#173d49" fill-opacity=".12"/>
+ </g><path d="M32 24L29 37M52 24L55 40" stroke="${trim}" stroke-width="2.4" stroke-linecap="round"/>
+ <g transform="translate(29 29) scale(.26)">${art}</g></svg>`;
  return `<svg class="shirt-icon" viewBox="0 0 84 80" aria-hidden="true"><g stroke="#384555" stroke-opacity=".18" stroke-width="1.5" stroke-linejoin="round">
  <path d="M30 9Q42 20 54 9L65 12 80 31 66 41 59 33 ${dress?'L70 70Q42 78 14 70':'L61 69Q42 73 23 69'} L25 33 18 41 4 31 19 12Z" fill="${o.top}"/>
  <path d="M30 9Q42 20 54 9L57 11Q42 31 27 11Z" fill="${trim}"/>
@@ -88,21 +96,35 @@ export function createFabric(THREE,torso,skirt){
   }else if(o.style==='pajamas'){
    for(let i=0;i<10;i++)for(let j=0;j<4;j++)appliqué(ctx,i*64+(j%2)*31,38+j*58,24);
   }else if(['tee','hoodie','sweater','sport'].includes(o.style)||o.mascot){
-   const size=o.mascot?119:104;
-   appliqué(ctx,320,111,size);
-   for(const x of [0,640])appliqué(ctx,x,136,size*.79);
+   const size=o.style==='hoodie'?92:o.mascot?119:104;
+   appliqué(ctx,320,o.style==='hoodie'?103:111,size);
+   for(const x of [0,640])appliqué(ctx,x,o.style==='hoodie'?167:136,size*(o.style==='hoodie'?.67:.79));
    stripe(217,9,trim);stripe(232,4,trim);
-   if(o.style==='hoodie'){
-    ctx.strokeStyle='#ffffffa0';ctx.lineWidth=3;ctx.setLineDash([5,3]);ctx.stroke(new Path2D('M256 211L277 180H363L384 211'));ctx.setLineDash([]);
+   if(o.style==='sweater'){
+    ctx.fillStyle=trim;
+    for(let i=0;i<640;i+=20){
+     ctx.beginPath();ctx.moveTo(i,188);ctx.lineTo(i+8,198);ctx.lineTo(i,208);ctx.lineTo(i-8,198);ctx.fill();
+    }
+    stripe(179,3,trim);stripe(211,3,trim);
    }
   }else if(o.style==='jacket'||o.style==='coat'){
    stripe(75,12,trim);stripe(94,4,trim);appliqué(ctx,372,129,52);
+   ctx.strokeStyle='#fff5ccab';ctx.lineWidth=2;ctx.setLineDash([4,4]);
+   ctx.stroke(new Path2D('M312 10V244M328 10V244M225 218L263 167M415 218L377 167'));ctx.setLineDash([]);
   }else if(o.style==='dress'){
    const sk=hem(o.top);
    sk.fillStyle=trim;sk.fillRect(0,0,640,13);sk.fillRect(0,125,640,8);sk.fillStyle=white;sk.fillRect(0,136,640,5);
    for(let i=0;i<14;i++)appliqué(sk,22+i*46,i%2?91:40,35);
    appliqué(ctx,320,111,80);
   }
+  // Soft side seams and a woven grain, baked once per outfit.
+  const shade=ctx.createLinearGradient(0,0,640,0);
+  for(const x of [0,.25,.5,.75,1])shade.addColorStop(x,x===.25||x===.75?'#20264135':'#ffffff06');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,640,256);
+  ctx.fillStyle='#ffffff10';
+  for(let y=0;y<256;y+=4)ctx.fillRect(0,y,640,1);
+  ctx.fillStyle='#1e21341a';
+  for(let x=0;x<640;x+=5)ctx.fillRect(x,235,2,21);
   if(o.style!=='dress')skirt.material.color.set(o.top);
  };
 }

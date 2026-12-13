@@ -15,8 +15,16 @@ body.main-menu-open{background:var(--sky)}
  background:#92dfef;overflow:auto;padding:0;color:var(--ink);font-weight:750;
  --board-w:clamp(396px,36vw,504px);--gutter:clamp(32px,6vw,150px)
 }
+/* The 3:1 panorama has its cottage at 37.3% of the image width.
+   Centre it in the free space and clamp both edges on wide displays. */
+#main-menu{
+ --scene-height:100dvh;
+ --house-x:calc((100vw - var(--board-w) - var(--gutter) - var(--safe-r) + var(--safe-l)) / 2);
+ --crop-x:clamp(min(0px,calc(100vw - 3 * var(--scene-height))),calc(var(--house-x) - 1.12 * var(--scene-height)),0px);
+}
 #main-menu:before{
- content:"";position:fixed;inset:0;opacity:1;mask-image:none;background:var(--meadow) 22% 50% / max(100%,148dvh) 100% no-repeat;
+ content:"";position:fixed;inset:0;opacity:1;mask-image:none;
+ background:var(--meadow) var(--crop-x) 60% / cover no-repeat;
 }
 #main-menu:not(.editing-character) .main-menu-layout{
  display:flex;align-items:center;justify-content:flex-end;max-width:none;min-height:100%;gap:0;
@@ -24,7 +32,7 @@ body.main-menu-open{background:var(--sky)}
 }
 #main-menu:not(.editing-character) .main-menu-intro{display:contents}
 #main-menu:not(.editing-character) .main-menu-title{
- position:absolute;z-index:0;transform:rotate(-4deg);top:calc(var(--safe-t) + 2.2dvh);left:max(4.5vw,calc(9vw - 4dvh));width:min(40vw,62dvh);margin:0;line-height:0;pointer-events:none
+ position:absolute;z-index:0;transform:translateX(-50%) rotate(-4deg);top:calc(var(--safe-t) + 2.2dvh);left:min(var(--house-x),37.3vw);width:min(40vw,62dvh);margin:0;line-height:0;pointer-events:none
 }
 .word-art{width:100%;height:auto;overflow:visible;stroke:none;fill:initial;filter:drop-shadow(0 5px 0 #693b1f35) drop-shadow(0 5px 6px #284e5625)}
 #main-menu .main-menu-saved,#main-menu .main-menu-form,.dialog{
@@ -96,10 +104,10 @@ body.main-menu-open{background:var(--sky)}
  #main-menu .main-menu-actions svg,#main-menu #new-world svg{width:16px;height:16px}
 }
 @media(max-aspect-ratio:6/5) and (min-height:551px),(max-width:630px) and (orientation:portrait){
- #main-menu{--board-w:min(94vw,460px);--cover-h:min(47dvh,97vw);background:linear-gradient(#7cbe56,#3c8765)}
- #main-menu:before{height:calc(var(--cover-h) * 1.14);background-size:max(100%,calc(var(--cover-h) * 2.026)) 100%;background-position:12% 0;mask-image:linear-gradient(black 93%,transparent)}
+ #main-menu{--board-w:min(94vw,460px);--cover-h:min(47dvh,106vw);--house-x:50vw;--scene-height:calc(var(--cover-h) * 1.065);background:linear-gradient(#7cbe56,#3c8765)}
+ #main-menu:before{height:var(--scene-height);background-position:var(--crop-x) 0;mask-image:linear-gradient(black 93%,transparent)}
  #main-menu:not(.editing-character) .main-menu-layout{flex-direction:column;justify-content:start;padding:calc(var(--cover-h) + var(--safe-t)) max(var(--safe-r),9px) calc(22px + var(--safe-b)) max(9px,var(--safe-l))}
- #main-menu:not(.editing-character) .main-menu-title{width:min(62vw,36dvh);top:calc(1.3dvh + var(--safe-t));left:10vw}
+ #main-menu:not(.editing-character) .main-menu-title{width:min(62vw,30dvh);top:calc(1.3dvh + var(--safe-t));left:50vw}
  #main-menu .main-menu-saved,#main-menu:not(.editing-character) .main-menu-form{padding:17px 18px 22px;border-radius:28px}
  #main-menu .main-menu-saved-heading{margin-bottom:11px}
  #main-menu .main-menu-world{padding:12px;grid-template-columns:64px 1fr;column-gap:12px;row-gap:10px}

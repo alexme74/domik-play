@@ -1,4 +1,4 @@
-import { validateState, countPieces } from './model.js';
+import { validateState, countPieces } from './model.js?v=hood1';
 
 export const MAX_BACKUP_BYTES = 32 * 1024 * 1024;
 const WORLD_ARRAYS = ['floors', 'walls', 'furniture', 'expansions', 'nature', 'removedNature', 'paths', 'trails'];

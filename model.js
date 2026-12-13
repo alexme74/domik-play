@@ -1,4 +1,5 @@
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
+import { BUGGIES, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=hood1';
 import { FURNITURE } from './catalog.js';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
@@ -15,7 +16,7 @@ const FLOOR_MATERIALS = new Set(['oak', 'stone']);
 const WALL_MATERIALS = new Set(['cream', 'brick', 'wood']);
 const WALL_TYPES = new Set(['wall', 'window', 'door']);
 const PATH_TYPES = new Set(['pathstone', 'pathgravel', 'pathwood']);
-const FURNITURE_BY_TYPE = new Map(FURNITURE.map(item => [item.type, item]));
+const FURNITURE_BY_TYPE = new Map([...FURNITURE,...BUGGIES].map(item => [item.type, item]));
 const FURNITURE_TYPES = new Set(FURNITURE_BY_TYPE.keys());
 const NATURE_BY_TYPE = new Map(NATURE.map(item => [item.type, item]));
 const MAX_REMOVED_NATURE = 8192;
@@ -97,6 +98,7 @@ export function resolveTrail(state, rawTrail, blockedAreas = []) {
 
 function furnitureItem(piece, previous) {
   const item = { x: piece.x, z: piece.z, type: piece.type, rotation: normalizeRotation(piece.rotation) };
+  if (isBuggy(piece.type)) Object.assign(item,carFields({...piece,rotation:item.rotation}));
   if (FURNITURE_BY_TYPE.get(piece.type)?.openable) {
     const open = typeof piece.open === 'boolean' ? piece.open : previous?.type === piece.type ? previous.open : undefined;
     if (typeof open === 'boolean') item.open = open;
@@ -243,10 +245,14 @@ export function validateState(raw) {
     walls.set(edgeKey(wall), wall);
   }
   state.walls = [...walls.values()];
-  const furniture = new Map();
+  const furniture = new Map(), cars=new Set();
   for (const p of raw.furniture) {
-    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || !hasFloor(state, p.x, p.z)) continue;
+    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || (!isBuggy(p.type) && !hasFloor(state, p.x, p.z))) continue;
     const item = furnitureItem(p);
+    if(isBuggy(item.type)){
+      if(cars.size>=MAX_BUGGIES||cars.has(item.carId)||furniture.has(furnitureKey(item)))continue;
+      cars.add(item.carId);
+    }
     furniture.set(furnitureKey(item), item);
   }
   state.furniture = [...furniture.values()];
@@ -342,7 +348,11 @@ export function applyPiece(state, piece) {
     return walls === state.walls ? state : { ...state, walls };
   }
   if (FURNITURE_TYPES.has(type)) {
-    if (!validCell(state, x, z) || !hasFloor(state, x, z)) return state;
+    if (!validCell(state, x, z))return state;
+    if(isBuggy(type)){
+      if(countBuggies(state)>=MAX_BUGGIES||state.furniture.some(f=>f.carId===carFields(piece).carId))return state;
+      if(!fits(vehicle(piece),(a,b,r)=>canWalk(state,a,b,r)))return state;
+    }else if(!hasFloor(state,x,z)||state.furniture.some(f=>isBuggy(f.type)&&f.x===x&&f.z===z))return state;
     const item = furnitureItem(piece, state.furniture.find(p => furnitureKey(p) === furnitureKey(piece)));
     const furniture = replaceAt(state.furniture, item, furnitureKey);
     return furniture === state.furniture ? state : { ...state, furniture };
@@ -427,6 +437,7 @@ export function relocation(state, source, destination) {
   // A moved native object becomes an ordinary grid object; the original id
   // belongs only in removedNature so undo can restore it atomically.
   delete action.natureId;
+  if(isBuggy(action.type)){delete action.dx;delete action.dz;delete action.yaw;}
   let valid = validCell(base, action.x, action.z);
   if (kind === 'wall') valid = validEdge(base, action.x, action.z, action.axis) && !base.walls.some(w => edgeKey(w) === edgeKey(action));
   else if (kind === 'floor') {
@@ -479,6 +490,11 @@ function collisionIndex(state) {
     let [hx, hz] = FURNITURE_BY_TYPE.get(item.type)?.footprint || [0.3, 0.3];
     const rotation = normalizeRotation(item.rotation);
     let x = item.x + 0.5, z = item.z + 0.5;
+    if(isBuggy(item.type)){
+      const car=vehicle(item);x=car.x;z=car.z;
+      const c=Math.abs(Math.cos(car.yaw)),s=Math.abs(Math.sin(car.yaw));
+      [hx,hz]=[hx*c+hz*s,hx*s+hz*c];
+    }
     if (item.type === 'diningtable') {
       const layout = getDiningLayout(state, item);
       if (layout.connected) {
@@ -491,7 +507,7 @@ function collisionIndex(state) {
         hz = (layout.maxZ - layout.minZ) / 2 + .01;
       }
     }
-    if (rotation % 180 === 90) [hx, hz] = [hz, hx];
+    if (!isBuggy(item.type)&&rotation % 180 === 90) [hx, hz] = [hz, hx];
     insert({ kind: 'furniture', x, z, hx, hz }, x - hx, z - hz, x + hx, z + hz);
   }
   for (const item of state.nature || []) {

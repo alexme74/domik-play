@@ -1,4 +1,4 @@
-import { createEmptyWorld, validateState, countPieces } from './model.js';
+import { createEmptyWorld, validateState, countPieces } from './model.js?v=hood1';
 import { restoreLife } from './life.js?v=grove1';
 import { restoreNeeds } from './player-needs.js';
 

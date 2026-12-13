@@ -1,4 +1,4 @@
-import {createWildlifeSimulation} from './wildlife-model.js';
+import {createWildlifeSimulation} from './wildlife-model.js?v=hood1';
 import {addWildlifeVisual,updateWildlifeVisual,disposeWildlifeVisual} from './wildlife-visuals.js?v=grove1';
 
 export function createWildlife({THREE,scene,canTraverse}){

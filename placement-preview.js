@@ -1,4 +1,5 @@
-import { applyPiece } from './model.js';
+import {isBuggy} from './buggy.js?v=hood1';
+import { applyPiece } from './model.js?v=hood1';
 import { NATURE_BY_TYPE } from './nature.js';
 import { getDiningLayout, getDiningNeighbors } from './dining-table.js';
 import { PATH_BY_TYPE } from './paths.js';
@@ -9,6 +10,7 @@ export function resolvePreview(state, action) {
   if (action.type === 'erase' || action.type === 'erase-nature') return { piece: action, valid: true };
   const next = applyPiece(state, action);
   const items = PATH_BY_TYPE[action.type] ? next.paths || [] : NATURE_BY_TYPE[action.type] ? next.nature || [] : action.axis ? next.walls : action.type === 'floor' ? next.floors : next.furniture;
+  if(isBuggy(action.type)&&next===state)return {piece:action,valid:false};
   const piece = items.find(p => p.x === action.x && p.z === action.z &&
     (action.axis ? p.axis === action.axis && p.type === action.type : action.type === 'floor' || p.type === action.type));
   const resolved=piece?{...piece,type:action.type}:action;
@@ -58,6 +60,7 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
     const { x, z, ...appearance } = piece;
     const adjacent=neighbors.map(p=>({...p,x:p.x-x,z:p.z-z}));
     const support=FURNITURE_BY_TYPE[piece.type]?.mount==='surface'?state.furniture.find(f=>f.x===x&&f.z===z&&!FURNITURE_BY_TYPE[f.type]?.mount):null;
+    if(isBuggy(piece.type))delete appearance.carId;
     const nextSignature = JSON.stringify([appearance, valid, adjacent, support?.type, support?.rotation]);
     parent.position.set(x, 0, z);
     parent.visible = true;
@@ -92,17 +95,18 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
       piece.axis ? (piece.axis === 'x' ? 0 : .5) : .5);
     outline.rotation.y = piece.axis ? (piece.axis === 'z' ? -Math.PI / 2 : 0) : (piece.rotation || 0) * Math.PI / 180;
     parent.add(outline);
-    const halfDepth = piece.axis ? .13 : .5;
+    const car=isBuggy(piece.type),halfDepth=car?1.14:piece.axis?.13:.5,halfWidth=car?.9:.51;
     for (const side of [-1, 1]) {
-      const a = markerMesh(new THREE.BoxGeometry(1.04, .012, .025), color);
+      const a = markerMesh(new THREE.BoxGeometry(halfWidth*2+.02, .012, .025), color);
       a.position.z = side * halfDepth; outline.add(a);
       const b = markerMesh(new THREE.BoxGeometry(.025, .012, halfDepth * 2), color);
-      b.position.x = side * .51; outline.add(b);
+      b.position.x = side * halfWidth; outline.add(b);
     }
     if (!piece.axis && piece.type !== 'floor' && !PATH_BY_TYPE[piece.type]) {
       // The tip points towards the actual model's front, local +Z.
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute([-.19, 0, .58, .19, 0, .58, 0, 0, .87], 3));
+      if(car)geometry.translate(0,0,.63);
       outline.add(markerMesh(geometry, color));
     }
     return { piece, valid };

@@ -100,3 +100,6 @@
 }
 @media(max-width:365px){.character-pair{flex-direction:column}.character-pair>*{width:100%}.editing-character .world-identity{grid-template-columns:1fr}}
 @media(max-height:490px){.character-stage{position:relative}}
+
+.invite-guests{display:flex;align-items:center;gap:9px;font-size:14px;min-height:36px;font-weight:900;cursor:pointer;color:#28594d}
+.invite-guests input{width:21px;height:21px;accent-color:#208873;cursor:pointer;margin:0}

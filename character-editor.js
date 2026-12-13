@@ -1,6 +1,6 @@
 import {hairStylesFor,EYE_SHAPES,HAIR_COLORS,SKIN_TONES,EYE_COLORS,MIN_AGE,MAX_AGE,normalizeAppearance,randomAppearance} from './appearance.js?v=grove1';
 import {outfitsFor,normalizeOutfit} from './wardrobe.js?v=grove1';
-import {shirtIcon} from './tailor.js?v=grove1';
+import {shirtIcon} from './tailor.js?v=hood1';
 
 const choices=options=>Object.entries(options).map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
 function palette(key,label,colors){
@@ -143,7 +143,7 @@ export function createCharacterEditor(form,before,{guest=false}={}){
   shuffle.onclick();
  }
  render();
- import('./character-preview.js?v=grove1').then(({createCharacterPreview})=>{
+ import('./character-preview.js?v=hood1').then(({createCharacterPreview})=>{
   if(closed)return;
   preview=createCharacterPreview(canvas);render();
  }).catch(()=>{if(!closed){const note=document.createElement('span');note.textContent='Для просмотра нужен WebGL';stage.append(note);}});

@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=grove1';
-import {createFabric} from './tailor.js?v=grove1';
+import {makeHoodie} from './hoodie.js?v=hood1';
+import {createFabric} from './tailor.js?v=hood1';
 import {GADGETS,addGadgetVisual} from './gadgets.js';
 import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
@@ -68,10 +69,7 @@ export function createAvatar({scene,appearance}){
  for(const part of body.children.slice(headPartsStart)){head.add(part);part.position.y-=.49;}body.add(head);
  const backpack=new THREE.Group();backpack.name='backpack';body.add(backpack);
  B(backpack,0,.21,.19,.29,.35,.15,'#587b69');B(backpack,0,.16,.275,.22,.19,.045,'#4e705e');B(backpack,0,.23,.301,.18,.012,.008,'#d2b17c');for(const x of [-.115,.115])B(backpack,x,.3,-.14,.045,.28,.025,'#c27d3a');
- const hood=S(body,0,.409,.12,.16,'#db9950',[1.12,.68,.65],'top');hood.name='hood';
- const hoodEdge=new THREE.CatmullRomCurve3([[-.161,.424,.148],[-.115,.383,.18],[0,.371,.213],[.115,.383,.18],[.161,.424,.148]].map(p=>new THREE.Vector3(...p)));
- const piping=dress(new THREE.Mesh(new THREE.TubeGeometry(hoodEdge,24,.008,6,false),new THREE.MeshStandardMaterial({roughness:1})),'accent');
- body.add(piping);
+ const {hood,fit:fitHood}=makeHoodie(body,dress,torsoProfile);
  const coat=C(body,0,-.04,0,.192,.222,.3,'#db9950','top',32);coat.scale.z=.72;coat.name='coat-hem';const coatScaleY=coat.scale.y;
  // Shape the pleats in the garment itself so that they follow sitting and resting poses.
  const tiers=[[0,-.17],[.289,-.17],[.289,-.156],[.269,-.105],[.237,-.024],[.19,.101],[.182,.17]];
@@ -89,11 +87,6 @@ export function createAvatar({scene,appearance}){
  const sash=new THREE.Group();body.add(sash);const belt=C(sash,0,.088,0,.19,.197,.047,'#fff0cc','accent');belt.scale.z=.8;
  for(const side of [-1,1])S(sash,side*.039,.09,-.156,.04,'#fff0cc',[1.25,.91,.61],'accent');
  S(sash,0,.09,-.167,.022,'#ffe3af');
- const ties=new THREE.Group();body.add(ties);
- for(const s of [-1,1]){
-  const cord=C(ties,s*.07,.353,-.14,.004,.004,.112,'#ffefcc');cord.rotation.z=s*.18;
-  S(ties,s*.08,.296,-.14,.01,'#efb645',[1,1.6,1]);
- }
  const zipCurve=new THREE.CatmullRomCurve3(torsoProfile.slice(3,-1).map(([r,y])=>new THREE.Vector3(0,y,-r*.69-.003)));
  const zipper=new THREE.Mesh(new THREE.TubeGeometry(zipCurve,32,.0045,8,false),new THREE.MeshStandardMaterial({color:'#eee6d5'}));body.add(zipper);
  const collar=new THREE.Group();collar.name='shirt-collar';body.add(collar);
@@ -110,7 +103,7 @@ export function createAvatar({scene,appearance}){
  const seams=[],folds=[];
  for(const side of [-1,1]){
   for(const [x,y,w,h] of [[side*.11,.13,.075,.008],[side*.145,.095,.008,.075]]){
-   const seam=B(body,x,y,-.13,w,h,.008,'#b98a58');seam.material=seam.material.clone();seam.userData.ownedMaterial=true;seams.push(seam);
+   const seam=B(body,x,y,-Math.sqrt(.169**2-x*x)*.69-.005,w,h,.008,'#b98a58');seam.material=seam.material.clone();seam.userData.ownedMaterial=true;seams.push(seam);
   }
   for(const [x,y,length,tilt] of [[side*.125,.085,.072,side*.20],[side*.148,.156,.052,-side*.23],[side*.18,.307,.045,side*.36]]){
    const fold=S(body,x,y,-.104,.02,'#db9950',[length/.04,.16,.23],'top');fold.rotation.z=tilt;folds.push(fold);
@@ -123,7 +116,7 @@ export function createAvatar({scene,appearance}){
   S(arm,0,-.006,0,.078,'#db9950',[1,.94,1],'top');
   S(arm,0,-.095,0,.066,skin,[1,1.75,.97]);const sleeve=C(arm,0,-.095,0,.077,.068,.20,'#db9950','top');
   const elbow=new THREE.Group();elbow.name=side<0?'left-elbow':'right-elbow';elbow.position.y=-.22;arm.add(elbow);S(elbow,0,0,0,.054,skin,[1,1,.95]);C(elbow,0,-.085,0,.056,.043,.18,skin);const cuff=C(elbow,0,-.075,0,.065,.055,.17,'#db9950','top');
-  const wrist=C(elbow,0,-.151,0,.059,.058,.035,'#db9950','accent');wrist.name=side<0?'left-cuff':'right-cuff';
+  const wrist=C(elbow,0,-.15,0,.06,.052,.043,'#db9950','accent');wrist.name=side<0?'left-cuff':'right-cuff';
   const bands=new THREE.Group();arm.add(bands);
   for(const [height,thickness] of [[-.12,.022],[-.09,.009]])C(bands,0,height,0,.076,.075,thickness,'#ffe7bf','accent');
   S(elbow,0,-.205,0,.052,skin,[.8,1,.7]);
@@ -139,7 +132,10 @@ export function createAvatar({scene,appearance}){
   S(knee,0,-.265,-.055,.10,'#e9d9bd',[.9,.6,1.45],'shoes');B(knee,0,-.322,-.05,.17,.025,.28,'#7e725d');S(knee,0,-.28,-.121,.064,'#e9d9bd',[1.25,.55,1.05],'shoes');
   const lace=new THREE.Group();knee.add(lace);
   B(lace,0,-.307,-.054,.178,.029,.291,'#fff3d9');
-  for(const z of [-.115,-.091,-.068])B(lace,0,-.212,z,.097,.013,.013,'#fff6df');
+  for(const z of [-.128,-.107,-.086]){
+   const knot=B(lace,0,-.215,z,.096,.011,.012,'#fff6df');
+   knot.rotation.y=side*(z===-.107?-.14:.14);
+  }
   for(const z of [-.04,-.008]){const line=B(lace,side*.09,-.262,z,.01,.052,.015,'#fff6df','accent');line.rotation.x=.48;}
   legs.push({leg,knee,trouser,boot,lace});
  }
@@ -238,6 +234,7 @@ export function createAvatar({scene,appearance}){
   for(const [style,hat] of Object.entries(hats))hat.visible=hasHat&&outfit.hatStyle===style;
   face.style(hasHat,pose==='lie',!pose&&!!outfit.backpack);
   backpack.visible=!pose&&!!outfit.backpack;
+  fitHood(backpack.visible,pose==='lie');
  }
  function setOutfit(id){
   const outfit=getOutfit(id,look.sex);avatar.userData.outfit=outfit.id;
@@ -245,17 +242,17 @@ export function createAvatar({scene,appearance}){
   for(const seam of seams)seam.material.color.set(outfit.top).multiplyScalar(.74);
   for(const fold of folds){
    fold.material.color.set(outfit.top).multiplyScalar(.93);
-   fold.visible=outfit.style!=='dress';
+   fold.visible=!['dress','hoodie'].includes(outfit.style);
   }
   updateAccessories(outfit);
   hood.visible=outfit.style==='hoodie';coat.visible=outfit.style==='coat';skirt.visible=outfit.style==='dress';
-  fabric(outfit);sash.visible=skirt.visible;ties.visible=piping.visible=hood.visible;
+  fabric(outfit);sash.visible=skirt.visible;
   for(const [name,group] of Object.entries(animalHats))group.visible=outfit.mascot===name;
   puff.visible=!outfit.mascot;
   zipper.visible=['jacket','coat'].includes(outfit.style)&&!outfit.mascot;lapels.visible=outfit.style==='suit';straps.visible=outfit.style==='overalls';trim.visible=outfit.style==='sport';pajamaDetails.visible=outfit.style==='pajamas';scarf.visible=!!outfit.scarf;
   for(const m of seams)m.visible=zipper.visible;
   for(const a of arms)a.bands.visible=['sport','hoodie','tee','stripes','jacket','sweater'].includes(outfit.style);
-  collar.visible=['jacket','coat','suit','pajamas'].includes(outfit.style);neckRib.visible=!collar.visible;
+  collar.visible=['jacket','coat','suit','pajamas'].includes(outfit.style);neckRib.visible=!collar.visible&&!hood.visible;
   if(outfit.scarf)scarf.traverse(part=>{if(part.isMesh)part.material.color.set(outfit.scarf);});
   const shortSleeves=['tee','sport','dress','overalls'].includes(outfit.style);
   for(const a of arms){

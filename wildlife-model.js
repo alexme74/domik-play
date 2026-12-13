@@ -1,4 +1,4 @@
-import { canWalk } from './model.js';
+import { canWalk } from './model.js?v=hood1';
 import { getWorldTiles, tileOrigin, TILE_SIZE, tileAt } from './map-expansion.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

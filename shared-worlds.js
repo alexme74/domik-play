@@ -1,21 +1,30 @@
-import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js';
-import { checkedRuntime, checkedWorld } from './world-library.js?v=grove1';
+import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=hood1';
+import { checkedRuntime, checkedWorld } from './world-library.js?v=hood1';
 import { forestCard, forestWalk } from './forest-walk.js';
 
-export const api='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
+export const api='https://functions.yandexcloud.net/d4ege8gmc71f6clpe67v';
+export const mirror='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
 const encode=value=>new TextEncoder().encode(value);
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const random=size=>crypto.getRandomValues(new Uint8Array(size));
 const busy='Сервис миров недоступен. Проверь подключение и повтори попытку.';
 const offline=()=>Object.assign(new Error(busy),{offline:true});
 async function request(path,data,timeoutMs) {
+ try{return await send(path,data,timeoutMs);}
+ catch(error){
+  // Retry reads only. Replaying a save after a lost acknowledgement can create a conflict.
+  if(!error.offline||!['/open','/visit'].includes(path))throw error;
+  return send(path,data,timeoutMs);
+ }
+}
+async function send(path,data,timeoutMs) {
  const body=data?JSON.stringify(data):undefined;
  let response;
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),timeoutMs??(path==='/create'?6500:path==='/sync'||!data?5500:18000));
+ const timer=setTimeout(()=>controller.abort(),timeoutMs??(path==='/create'?14000:path==='/sync'?6500:!data?10000:18000));
  try {
   // Simple CORS requests avoid a second, preflight round trip on each heartbeat.
-  response=await fetch(api+path,{method:data?'POST':'GET',credentials:'omit',
+  response=await fetch(api+'?action='+path.slice(1).replace('?','&'),{method:data?'POST':'GET',credentials:'omit',
    headers:data?{'Content-Type':'text/plain;charset=UTF-8'}:{},body,signal:controller.signal,
    keepalive:(path==='/save'||data?.leave)&&body.length<60000});
   if(response.ok)return await response.json();
@@ -105,24 +114,25 @@ export function pendingWorlds(storage=localStorage){
  }
  return list;
 }
-function saveDraft(storage,name,salt,packet){
+function saveDraft(storage,name,salt,packet,allowGuests){
  const {id,payload,pieceCount,tileCount}=packet;
- const info={id,name,salt,pieceCount,tileCount,pending:true,revision:0,updatedAt:new Date().toISOString()};
+ const info={id,name,salt,pieceCount,tileCount,allowGuests,pending:true,revision:0,updatedAt:new Date().toISOString()};
  try{storage.setItem(draftPrefix+id,JSON.stringify({info,payload}));}
  catch{throw new Error('Не удалось сохранить мир на устройстве. Проверь свободное место и повтори попытку.');}
  return info;
 }
-export async function createShared(name,password,source=createEmptyWorld(),storage=globalThis.localStorage){
+export async function createShared(name,password,source=createEmptyWorld(),storage=globalThis.localStorage,allowGuests=true){
  if(password.length<8||!password.trim())throw new Error('В пароле должно быть хотя бы 8 символов.');
  const id=crypto.randomUUID(),salt=hex(random(32));
  const keys=await worldKeys({id,salt},password);
  const world=initializeForestTrail(checkedWorld(source));
  const packet=await pack(keys,world,1);
  let info;
+ if(allowGuests)packet.snapshot=await guestSnapshot(world);
  try{info=await request('/create',{name,salt,...packet});}
  catch(error){
   if(!error.offline||!storage)throw error;
-  info=saveDraft(storage,name,salt,packet);
+  info=saveDraft(storage,name,salt,packet,allowGuests);
  }
  return {info,keys,world};
 }
@@ -183,7 +193,7 @@ export async function visitShared(info,character){
  const hasCopy=info.id===forestCard.id&&!!info.guestEnabled;
  let world,revision;
  try{
-  const view=await request('/visit',{id:info.id},hasCopy?3500:18000);
+  const view=await request('/visit',{id:info.id},hasCopy?8500:18000);
   world=await unpackView(view.snapshot);
   revision=view.revision;
  }catch(error){
@@ -221,12 +231,13 @@ export async function sharedSession({info,keys,world},character,storage=localSto
    }
    const text=JSON.stringify(state.world);
    if(localOnly){
-    if(text!==sent)saveDraft(storage,info.name,info.salt,await pack(keys,state.world,1));
+    if(text!==sent)saveDraft(storage,info.name,info.salt,await pack(keys,state.world,1),info.allowGuests);
     sent=text;
     if(Date.now()<retryAt)continue;
     retryAt=Date.now()+30000;
     try{
      const packet=await pack(keys,state.world,1);
+     if(info.allowGuests)packet.snapshot=await guestSnapshot(state.world);
      let remote;
      try{remote=await request('/create',{name:info.name,salt:info.salt,...packet});}
      catch(error){
