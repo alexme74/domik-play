@@ -109,7 +109,7 @@ export function createCharacterEditor(form,before,{guest=false}={}){
   shuffle.onclick();
  }
  render();
- import('./character-preview.js?v=summer1').then(({createCharacterPreview})=>{
+ import('./character-preview.js?v=summer2').then(({createCharacterPreview})=>{
   if(closed)return;
   preview=createCharacterPreview(canvas);render();
  }).catch(()=>{if(!closed){const note=document.createElement('span');note.textContent='Для просмотра нужен WebGL';stage.append(note);}});

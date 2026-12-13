@@ -8,7 +8,7 @@ import { createRobotVacuums } from './robot-vacuum.js';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js';
 import { createForest } from './forest.js?v=summer1';
-import { createAvatar } from './avatar.js?v=summer1';
+import { createAvatar } from './avatar.js?v=summer2';
 import { createHomeLife } from './home-life.js?v=summer1';
 import { FOODS, findStandPosition } from './life.js?v=summer1';
 import { createPlayerNeeds } from './player-needs-ui.js';
@@ -20,7 +20,7 @@ import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js';
 import { createExpansionUI } from './expansion-ui.js';
 import { setupGuestAccess } from './guest-access.js?v=summer1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=summer1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=summer2';
 import { createWorldBackup } from './world-backup.js';
 import { formatPieceCount } from './main-menu.js?v=summer1';
 import { createWildlife } from './wildlife.js';
@@ -401,7 +401,7 @@ function startMove(e){
  if(piece.natureId){moveAction.x=Math.floor(piece.x);moveAction.z=Math.floor(piece.z);}
  moveAnchor={clientX:e.clientX,clientY:e.clientY};
  $('#move-controls').hidden=false;$('#move-label').textContent=`Перенос: ${furnitureByType.get(piece.type)?.label||NATURE_BY_TYPE[piece.type]?.label||PATH_BY_TYPE[piece.type]?.label||({floor:'Пол',wall:'Стена',door:'Дверь',window:'Окно'})[piece.type||kind]||'деталь'}`;
- showMovePreview();toast('Выбери место. R — повернуть, Esc — вернуть на место.');
+ showMovePreview();toast(touchLayout.matches?'Выбери новое место или нажми на стрелку поворота.':'Выбери место. R — повернуть, Esc — вернуть на место.');
 }
 function moveTarget(point){
  if(!point||!moveSource)return null;
@@ -872,7 +872,7 @@ if(guest){
   const badge=$('.guest-badge');
   badge.classList.add('backup-walk');badge.textContent='Гость\nкопия';
   toast('Ты на копии поляны. Когда появится связь, подключимся к общему миру.');
- }else toast('Ты в гостях. Подойди к предмету и нажми E.');
+ }else toast(touchLayout.matches?'Подойди к предмету и нажми «Использовать».':'Ты в гостях. Подойди к предмету и нажми E.');
 }
 if(savedPlayer){
  if(savedPlayer.view){
