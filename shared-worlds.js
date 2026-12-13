@@ -1,5 +1,6 @@
 import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js';
 import { checkedRuntime, checkedWorld } from './world-library.js';
+import { forestCard, forestWalk } from './forest-walk.js';
 
 export const api='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
 const encode=value=>new TextEncoder().encode(value);
@@ -7,24 +8,22 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'
 const random=size=>crypto.getRandomValues(new Uint8Array(size));
 const busy='Сервис миров недоступен. Проверь подключение и повтори попытку.';
 const offline=()=>Object.assign(new Error(busy),{offline:true});
-async function request(path,data) {
+async function request(path,data,timeoutMs) {
  const body=data?JSON.stringify(data):undefined;
  let response;
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),path==='/create'?6500:path==='/sync'||!data?5500:18000);
+ const timer=setTimeout(()=>controller.abort(),timeoutMs??(path==='/create'?6500:path==='/sync'||!data?5500:18000));
  try {
   // Simple CORS requests avoid a second, preflight round trip on each heartbeat.
   response=await fetch(api+path,{method:data?'POST':'GET',credentials:'omit',
    headers:data?{'Content-Type':'text/plain;charset=UTF-8'}:{},body,signal:controller.signal,
    keepalive:(path==='/save'||data?.leave)&&body.length<60000});
+  if(response.ok)return await response.json();
  } catch { throw offline(); }
  finally{clearTimeout(timer);}
- if(!response.ok){
-  if(response.status>=500||response.status===408)throw offline();
-  const msg={404:'Владелец закрыл гостевой вход.',403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Скачай свою копию перед выходом.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
-  throw Object.assign(new Error(msg[response.status]||busy),{status:response.status});
- }
- try{return await response.json();}catch{throw offline();}
+ if(!data||response.status>=500||response.status===408)throw offline();
+ const msg={404:'Владелец закрыл гостевой вход.',403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Скачай свою копию перед выходом.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
+ throw Object.assign(new Error(msg[response.status]||busy),{status:response.status});
 }
 
 export async function listShared(){
@@ -128,6 +127,12 @@ export async function createShared(name,password,source=createEmptyWorld(),stora
  return {info,keys,world};
 }
 export async function openShared(info,password,storage=globalThis.localStorage){
+ if(info.bundled){
+  // The link can be selected before the online directory has arrived.
+  const current=(await fetchDirectory()).find(entry=>entry.id===info.id);
+  if(!current)throw new Error('Этого мира нет в списке.');
+  info=current;
+ }
  const keys=await worldKeys(info,password);
  if(info.pending){
   const draft=JSON.parse(storage.getItem(draftPrefix+info.id));
@@ -175,10 +180,21 @@ function room(id,revision,proof){
  };
 }
 export async function visitShared(info,character){
- const {snapshot,revision}=await request('/visit',{id:info.id});
- const world=await unpackView(snapshot);
+ const hasCopy=info.id===forestCard.id&&!!info.guestEnabled;
+ let world,revision;
+ try{
+  const view=await request('/visit',{id:info.id},hasCopy?3500:18000);
+  world=await unpackView(view.snapshot);
+  revision=view.revision;
+ }catch(error){
+  // Only this public layout can cover a network outage. Respect server denials.
+  if(!hasCopy||!error.offline)throw error;
+  world=checkedWorld(forestWalk());
+  revision=0;
+ }
  const runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
- return Object.freeze({guest:true,guestEnabled:true,room:room(info.id,revision),get:()=>({id:info.id,name:info.name,world,runtime})});
+ // Revision 0 forces an authoritative snapshot on the first successful sync.
+ return Object.freeze({guest:true,guestEnabled:true,startedWithCopy:revision===0,room:room(info.id,revision),get:()=>({id:info.id,name:info.name,world,runtime})});
 }
 
 // Keep each visitor's character, inventory and view on their own device, encrypted.

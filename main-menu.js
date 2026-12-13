@@ -138,7 +138,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   connectivity.hidden=!message;
   connectivity.textContent=message||'';
   if(alternate&&message){
-   const link=element('a','','Открыть резервную версию');link.href=alternate;
+   const link=element('a','','Открыть игру на сервере миров');link.href=alternate;
    link.target='_blank';link.rel='noopener';connectivity.append(' ',link);
   }
  }
@@ -237,7 +237,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    const card = element('article', `main-menu-world${index === 0 ? ' main-menu-world-latest' : ''}`); card.dataset.worldId = world.id;
    const badge = element('div', 'main-menu-world-icon'); badge.append(icon(world.shared?'lock':index === 0 ? 'house' : 'leaf'));
    const body = element('div', 'main-menu-world-body');
-   const access=world.pending?'ОЖИДАЕТ СИНХРОНИЗАЦИИ':world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ';
+   const access=world.pending?'ОЖИДАЕТ СИНХРОНИЗАЦИИ':world.bundled?'ЕСТЬ КОПИЯ ДЛЯ ПРОГУЛКИ':world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ';
    if (index === 0||online) body.append(element('span', 'main-menu-world-latest-label', online?access:'ПОСЛЕДНИЙ МИР'));
    const worldName = element('h3', '', world.name || 'Лесная поляна'); worldName.title = world.name || 'Лесная поляна';
    const details = element('p', 'main-menu-world-details', formatWorldDetails(world));

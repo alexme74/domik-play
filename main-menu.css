@@ -1,6 +1,8 @@
 body.main-menu-open{background:#edf0e2}
 .directory-status{margin:0 0 14px;padding:10px 13px;border-radius:12px;background:#f9edd5;color:#74552b;font-size:14px;line-height:1.5}
 .directory-status a{color:#325f46;font-weight:700}
+body.guest-mode .guest-badge.backup-walk{background:#905739;white-space:pre-line;text-align:center;line-height:1.12;max-width:50px;font-size:11px}
+@media(max-width:900px){.main-menu-saved .main-menu-world-latest .main-menu-world-icon{width:32px;height:38px}}
 body.main-menu-open .game{display:none}
 .game-menu-button{width:46px;height:46px;background:#fffef9e8;border:1px solid #ffffffcc;box-shadow:var(--shadow);border-radius:15px;color:#365541}
 .game-menu-button svg{width:22px;height:22px}
@@ -75,3 +77,19 @@ body.main-menu-open .game{display:none}
 @media(max-width:360px){.main-menu{padding:22px 16px}.main-menu-actions{flex-direction:column}.main-menu-world:not(.main-menu-world-latest){grid-template-columns:32px minmax(0,1fr)}.main-menu-world:not(.main-menu-world-latest) .main-menu-world-play{grid-column:1/-1}.main-menu-brand{font-size:7px}.main-menu-title{font-size:68px}}
 @media(max-height:680px) and (min-width:651px){.main-menu{padding-top:25px}.main-menu-layout{align-items:start}.main-menu-title{font-size:75px;letter-spacing:-5px;margin-top:14px}.main-menu-landscape{max-height:190px;margin-top:-8px;margin-bottom:-12px}.main-menu-landscape svg{max-height:190px}.main-menu-copy{font-size:12px;margin:7px 0 15px}.main-menu-saved{max-height:calc(100dvh - 83px)}.main-menu-brand{font-size:8px}.main-menu-tagline{font-size:16px}.main-menu-form{margin-top:10px}.main-menu-footer{margin-top:17px}}
 @media(prefers-reduced-motion:reduce){.main-menu *{transition:none!important}.main-menu[aria-busy="true"] .main-menu-status:before{animation:none}}
+/* Keep the first world and its entry buttons in reach on phones. */
+@media(max-width:650px){
+ .main-menu:not(.editing-character){padding:18px 16px}
+ .main-menu:not(.editing-character) .main-menu-layout{gap:18px}
+ .main-menu:not(.editing-character) .main-menu-title{font-size:59px;margin:10px 0 2px;letter-spacing:-4px}
+ .main-menu:not(.editing-character) .main-menu-copy{display:none}
+ .main-menu-landscape svg{max-height:clamp(88px,17dvh,150px)}
+ .main-menu-landscape{margin:-6px 0 -7px -10px}
+ .main-menu:not(.editing-character) .main-menu-saved{padding:15px}
+ .main-menu-saved-heading{margin-bottom:12px}
+ .main-menu-world-list{min-height:0}
+ .main-menu-world{flex-shrink:0}
+ .main-menu-saved .world-entry button{padding:10px 6px;gap:5px;font-size:13px}
+ .main-menu-save-note{padding-top:12px;margin-top:14px}
+ .directory-status{font-size:12px;margin-bottom:10px}
+}

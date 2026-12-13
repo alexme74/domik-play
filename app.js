@@ -18,7 +18,7 @@ import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js';
 import { createExpansionUI } from './expansion-ui.js';
-import { setupGuestAccess } from './guest-access.js';
+import { setupGuestAccess } from './guest-access.js?v=forest2';
 import { createMultiplayer, visiblePlayer } from './multiplayer.js';
 import { createWorldBackup } from './world-backup.js';
 import { formatPieceCount } from './main-menu.js';
@@ -32,6 +32,7 @@ const furnitureByType = new Map(FURNITURE.map(item=>[item.type,item]));
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const guest=worldLibrary.guest===true;
+let walkingCopy=guest&&worldLibrary.startedWithCopy;
 const savedWorld=worldLibrary.get(worldId);
 if(!savedWorld)throw new Error('Сохранённый мир не найден.');
 const runtime={...savedWorld.runtime};
@@ -572,6 +573,12 @@ function applyLiveMap(next){
  }
  homeLife.closeContext();nearbyItem=null;
  petChanges.length=0;state=initializeForestTrail(next);rebuild();
+ if(walkingCopy){
+  walkingCopy=false;
+  const badge=$('.guest-badge');
+  badge.classList.remove('backup-walk');badge.textContent='Гость';
+  toast('Связь восстановлена. Ты в общем мире.');
+ }
  if(!activity&&!canMove(player.x,player.z)){
   const safe=spotNear(player)||findDrySpawn();
   if(safe){
@@ -843,7 +850,11 @@ rebuild();resize();updateViewControl();updateHint();selectPiece('floor');
 if(guest){
  setMode('play');
  if(mode!=='play')throw new Error('В этом мире нет свободного места для прогулки.');
- toast('Ты в гостях. Подойди к предмету и нажми E.');
+ if(walkingCopy){
+  const badge=$('.guest-badge');
+  badge.classList.add('backup-walk');badge.textContent='Гость\nкопия';
+  toast('Ты на копии поляны. Когда появится связь, подключимся к общему миру.');
+ }else toast('Ты в гостях. Подойди к предмету и нажми E.');
 }
 if(savedPlayer){
  if(savedPlayer.view){

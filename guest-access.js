@@ -1,3 +1,5 @@
+import { forestCard } from './forest-walk.js';
+
 // Owner controls are available only in an authenticated, writable session.
 export function setupGuestAccess(session,clearInput){
  const header=document.querySelector('.header-right');
@@ -41,6 +43,11 @@ export function setupGuestAccess(session,clearInput){
  </form>`;
  document.body.append(dialog);
  const form=dialog.querySelector('form'),submit=form.querySelector('[type=submit]');
+ if(session.get().id===forestCard.id){
+  const note=document.createElement('p');
+  note.textContent='Если закрыть вход, гости покинут общий мир. Опубликованная копия на 353 детали останется в GitHub.';
+  form.insertBefore(note,form.querySelector('label'));
+ }
  const message=form.querySelector('[role=status]'),copy=form.querySelector('.copy-visit');
  const link=form.querySelector('input');
  link.value='https://alexme74.github.io/domik-play/?visit='+encodeURIComponent(session.get().id);

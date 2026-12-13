@@ -1,9 +1,10 @@
 import { createWorldLibrary } from './world-library.js';
-import { createMainMenu } from './main-menu.js';
+import { createMainMenu } from './main-menu.js?v=forest2';
 import { createCharacterEditor } from './character-editor.js';
-import { api,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js';
+import { api,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js?v=forest2';
+import { forestCard,startingDirectory } from './forest-walk.js';
 
-let library, startupError=null, launching=false, directory=[];
+let library, startupError=null, launching=false, directory=startingDirectory();
 try {
  library=createWorldLibrary();
  library.migrateLegacy();
@@ -12,7 +13,7 @@ try {
 const cacheKey='domik-directory-v1';
 try{
  const saved=JSON.parse(localStorage.getItem(cacheKey));
- if(Array.isArray(saved))directory=saved.filter(w=>w?.shared&&typeof w.name==='string'&&typeof w.id==='string');
+ directory=startingDirectory(saved);
 }catch{}
 let fetching,reconnectTimer;
 function reload(){
@@ -26,8 +27,9 @@ function reload(){
   openTarget();
  }).catch(error=>{
   if(!error.offline){menu.showError(error.message);return;}
-  const message=directory.length?'Показан последний список. Восстанавливаем связь…':'Восстанавливаем связь… Можно начать новый мир на этом устройстве.';
-  menu.setConnection(message,location.origin===api?null:api+'/play/');
+  const copy=directory.some(w=>w.id===forestCard.id&&w.guestEnabled);
+  const message=copy?'Нет связи с сервером. Гостям доступна копия «Лесной поляны» на 353 детали.':'Восстанавливаем связь с сервером миров…';
+  menu.setConnection(message,location.origin===api?null:api+'/play/'+inviteQuery);
   if(!launching)reconnectTimer=setTimeout(reload,8000);
  }).finally(()=>{fetching=null;});
  return fetching;
@@ -53,8 +55,18 @@ const menu=createMainMenu({
  online:{
   reload,
   local:id=>library.get(id),
-  async visit(info,character){await launch(info.id,await visitShared(info,character));},
-  async unlock(info,password){return enter(await openShared(info,password));},
+  async visit(info,character){
+   const current=directory.find(w=>w.id===info.id);
+   if(!current?.guestEnabled)throw new Error('Владелец закрыл гостевой вход.');
+   await launch(info.id,await visitShared(current,character));
+  },
+  async unlock(info,password){
+   try{return await enter(await openShared(directory.find(w=>w.id===info.id)||info,password));}
+   catch(error){
+    if(error.offline&&info.id===forestCard.id)throw new Error('Для входа владельца нужна связь с сервером. Пока можно войти гостем.');
+    throw error;
+   }
+  },
   async create(name,password,world,character){
    const unlocked=await createShared(name,password,world);
    directory.push({...unlocked.info,shared:true});
@@ -70,7 +82,7 @@ async function launch(id,store){
  launching=true;
  menu.setBusy(true,'Открываем мир…');
  try {
-  const {startGame}=await import('./app.js');
+  const {startGame}=await import('./app.js?v=forest2');
   menu.hide();
   startGame({worldId:id,worldLibrary:store,onExit:()=>location.reload()});
  } catch(error) {
@@ -83,6 +95,7 @@ async function launch(id,store){
 const url=new URL(location.href);
 const visit=url.searchParams.get('visit');
 const target=visit||url.searchParams.get('world');
+const inviteQuery=target?'?'+(visit?'visit':'world')+'='+encodeURIComponent(target):'';
 if(target){url.searchParams.delete('visit');url.searchParams.delete('world');history.replaceState(null,'',url);}
 if(startupError)menu.showError(startupError.message||'Не удалось открыть сохранённые миры.');
 let targetPending=!!target;
@@ -90,12 +103,14 @@ function openTarget(){
  if(!targetPending||launching)return;
  targetPending=false;
  if(!document.getElementById('main-menu-world-form').hidden)return;
- const world=directory.find(entry=>entry.id===(target==='forest'?'8ee47bdc-cde4-4943-94d6-ecd93e3b680d':target));
+ const world=directory.find(entry=>entry.id===(target==='forest'?forestCard.id:target));
  if(visit&&world?.guestEnabled)menu.visit(world);
  else if(visit&&world)menu.showError('Владелец закрыл гостевой вход.');
  else if(world)menu.unlock(world);
  else menu.showError('Этого мира нет в списке.');
 }
+// Direct links to this public world must also work on the first visit.
+if((target==='forest'||target===forestCard.id)&&(!visit||directory.some(w=>w.id===forestCard.id&&w.guestEnabled)))openTarget();
 reload();
 addEventListener('online',()=>{if(!launching)reload();});
 setInterval(()=>{
