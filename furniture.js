@@ -1,6 +1,9 @@
-import {isBuggy} from './buggy.js?v=hood1';
-import {buildBuggy} from './buggy-visual.js?v=hood1';
-import { FURNITURE_BY_TYPE } from './catalog.js';
+import {isBike,isPlane} from './buggy.js?v=ride2';
+import {motorModel} from './motors.js?v=ride2';
+import {buildField} from './airfield.js?v=ride2';
+import {isBuggy} from './buggy.js?v=ride2';
+import {buildBuggy} from './buggy-visual.js?v=ride2';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=ride2';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js';
 import {roundedBox} from './avatar-geometry.js?v=grove1';
@@ -40,6 +43,7 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
 }
 
 export function addFurnitureVisual(item, ctx) {
+  if(item.type==='airfield')return buildField(item,ctx);
   const {THREE,parent,blob,cylinder} = ctx;
   const padded=['chair','sofa','bed','petbed'].includes(item.type);
   const box=(p,x,y,z,w,h,d,c,extra)=>{
@@ -57,6 +61,7 @@ export function addFurnitureVisual(item, ctx) {
   g.rotation.y = (item.rotation || 0) * Math.PI / 180;
   g.userData = {kind:'furniture',piece:item,toggleParts:[],waterParts:[],powerParts:[],offParts:[],openDoors:[]};
   parent.add(g);
+  if(isBike(item.type)||isPlane(item.type))return motorModel(g,item,{...ctx,box});
   if(isBuggy(item.type))return buildBuggy(g,item,{...ctx,box});
   const cream='#f5ecda', oak='#c79b68', walnut='#775d48', ink='#263c3d', metal='#aebfc1', white='#f2f4e9';
   const B=(x,y,z,w,h,d,c,extra)=>box(g,x,y,z,w,h,d,c,extra);
@@ -121,7 +126,7 @@ export function addFurnitureVisual(item, ctx) {
       B(0,.25,0,.84,.32,.67,'#287578');B(0,.55,-.27,.87,.50,.17,'#4ba5a2');
       for(const x of [-.37,.37])B(x,.39,0,.15,.42,.73,'#45a29b');
       for(const s of [-1,1]){
-       B(s*.153,.43,.04,.306,.14,.49,'#79c6b6').name='seat-pad';
+       B(s*.153,meta.seatHeight-.086,.04,.306,.172,.49,'#79c6b6').name='seat-pad';
        const cushion=B(s*.169,.625,-.123,.267,.269,.135,s<0?'#ffcb64':'#f59277');
        cushion.rotation.x=-.17;cushion.rotation.z=-s*.13;
        S(s*.169,.624,-.053,.024,'#fff2d2',[1,1,.39]);
@@ -158,7 +163,7 @@ export function addFurnitureVisual(item, ctx) {
       S(0,1.05,-.075,.016,'#bb9062');break;
     }
     case 'bed':
-      B(0,.18,0,.80,.25,.90,'#bd986e');B(0,.36,0,.76,.16,.86,'#f5ebd8');B(0,.47,.12,.78,.11,.57,'#749690');
+      B(0,.18,0,.80,.25,.90,'#bd986e');B(0,.36,0,.76,.16,.86,'#f5ebd8');B(0,meta.seatHeight-.055,.12,.78,.11,.57,'#749690').name='mattress';
       B(0,.46,-.28,.52,.14,.20,'#fff3dc');B(0,.55,-.43,.83,.65,.07,'#be986c');
       B(0,.675,-.386,.71,.295,.070,'#ade0ca');
       for(const x of [-.22,0,.22])S(x,.676,-.347,.021,'#f9f3d1',[1,1,.44]);
@@ -173,7 +178,7 @@ export function addFurnitureVisual(item, ctx) {
        leaf.rotation.order='YXZ';leaf.rotation.y=Math.PI/2-a;leaf.rotation.x=1.11-.072*i;
       }break;
     case 'chair':
-      feet(.22,.22,.15,.30);B(0,.34,0,.57,.18,.55,'#d9a168');B(0,.65,-.24,.60,.53,.13,'#d9a168');B(0,.46,.02,.45,.12,.42,'#68b8a4');
+      feet(.22,.22,.15,.30);B(0,.34,0,.57,.18,.55,'#d9a168');B(0,.65,-.24,.60,.53,.13,'#d9a168');B(0,meta.seatHeight-.06,.02,.45,.12,.42,'#68b8a4').name='seat-pad';
       for(const x of [-.28,.28]){B(x,.54,0,.08,.10,.58,oak);B(x,.42,.22,.06,.24,.06,oak);}
       B(0,.70,-.155,.43,.28,.065,'#68b8a4');
       for(const x of [-.104,.104])S(x,.702,-.119,.019,'#fff3cf',[1,1,.43]);break;
@@ -331,8 +336,11 @@ export function addFurnitureVisual(item, ctx) {
     }
     case 'toilet':
       B(0,.60,-.25,.48,.58,.22,white);B(0,.91,-.25,.51,.05,.25,cream);B(.13,.945,-.25,.09,.025,.055,metal);
-      S(0,.26,.08,.27,white,[.78,1,1]);S(0,.47,.085,.31,white,[.84,.55,1]);S(0,.56,.10,.265,cream,[.90,.10,1]);S(0,.565,.10,.195,'#aac8ca',[.8,.12,1]);
-      const flush=S(0,.58,.10,.165,'#7ad4df',[.8,.08,1]);g.userData.waterParts.push(flush);B(0,.08,.035,.33,.14,.37,white);break;
+      S(0,.234,.06,.23,white,[.78,1,1]);S(0,.385,.06,.27,white,[.88,.49,1]);
+      const seat=C(0,meta.seatHeight-.026,.082,.244,.225,.052,cream,32);
+      seat.scale.z=1.1;seat.name='seat-pad';
+      S(0,.552,.084,.179,'#aac8ca',[.82,.05,1]);
+      const flush=S(0,.556,.084,.165,'#7ad4df',[.8,.08,1]);g.userData.waterParts.push(flush);B(0,.08,.035,.33,.14,.37,white);break;
     case 'basin':
       B(0,.37,-.08,.24,.70,.25,white);B(0,.78,0,.70,.15,.56,white);B(0,.865,.02,.48,.014,.33,'#6c8a8b');
       for(const x of [-.31,.31])B(x,.87,0,.08,.08,.57,white);B(0,.87,.255,.61,.08,.06,white);B(0,.87,-.255,.61,.08,.06,white);

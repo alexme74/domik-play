@@ -1,16 +1,21 @@
-import {isBuggy} from './buggy.js?v=hood1';
-import { applyPiece } from './model.js?v=hood1';
+import {isVehicle,VEHICLES} from './buggy.js?v=ride2';
+import { applyPiece } from './model.js?v=ride2';
 import { NATURE_BY_TYPE } from './nature.js';
 import { getDiningLayout, getDiningNeighbors } from './dining-table.js';
 import { PATH_BY_TYPE } from './paths.js';
-import { FURNITURE_BY_TYPE } from './catalog.js';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=ride2';
 
 // Resolve the same piece (including an appliance's power state) that a click installs.
 export function resolvePreview(state, action) {
   if (action.type === 'erase' || action.type === 'erase-nature') return { piece: action, valid: true };
   const next = applyPiece(state, action);
+  if(action.type==='finish'){
+    const wall=next.walls.find(w=>w.axis===action.axis&&w.x===action.x&&w.z===action.z);
+    return {piece:wall||action,valid:!!wall};
+  }
+  if(action.type==='airfield')return {piece:action,valid:next!==state};
   const items = PATH_BY_TYPE[action.type] ? next.paths || [] : NATURE_BY_TYPE[action.type] ? next.nature || [] : action.axis ? next.walls : action.type === 'floor' ? next.floors : next.furniture;
-  if(isBuggy(action.type)&&next===state)return {piece:action,valid:false};
+  if(isVehicle(action.type)&&next===state)return {piece:action,valid:false};
   const piece = items.find(p => p.x === action.x && p.z === action.z &&
     (action.axis ? p.axis === action.axis && p.type === action.type : action.type === 'floor' || p.type === action.type));
   const resolved=piece?{...piece,type:action.type}:action;
@@ -60,7 +65,7 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
     const { x, z, ...appearance } = piece;
     const adjacent=neighbors.map(p=>({...p,x:p.x-x,z:p.z-z}));
     const support=FURNITURE_BY_TYPE[piece.type]?.mount==='surface'?state.furniture.find(f=>f.x===x&&f.z===z&&!FURNITURE_BY_TYPE[f.type]?.mount):null;
-    if(isBuggy(piece.type))delete appearance.carId;
+    if(isVehicle(piece.type))delete appearance.carId;
     const nextSignature = JSON.stringify([appearance, valid, adjacent, support?.type, support?.rotation]);
     parent.position.set(x, 0, z);
     parent.visible = true;
@@ -95,7 +100,8 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
       piece.axis ? (piece.axis === 'x' ? 0 : .5) : .5);
     outline.rotation.y = piece.axis ? (piece.axis === 'z' ? -Math.PI / 2 : 0) : (piece.rotation || 0) * Math.PI / 180;
     parent.add(outline);
-    const car=isBuggy(piece.type),halfDepth=car?1.14:piece.axis?.13:.5,halfWidth=car?.9:.51;
+    const car=isVehicle(piece.type),air=piece.type==='airfield';
+    const [halfWidth,halfDepth]=air?[4.5,16.5]:car?VEHICLES.find(t=>t.type===piece.type).footprint:[.51,piece.axis?.13:.5];
     for (const side of [-1, 1]) {
       const a = markerMesh(new THREE.BoxGeometry(halfWidth*2+.02, .012, .025), color);
       a.position.z = side * halfDepth; outline.add(a);
@@ -106,7 +112,7 @@ export function createPlacementPreview({ THREE, parent, clearGroup, box, addFloo
       // The tip points towards the actual model's front, local +Z.
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute([-.19, 0, .58, .19, 0, .58, 0, 0, .87], 3));
-      if(car)geometry.translate(0,0,.63);
+      if(car||air)geometry.translate(0,0,halfDepth-.5);
       outline.add(markerMesh(geometry, color));
     }
     return { piece, valid };

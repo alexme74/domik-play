@@ -1,7 +1,7 @@
-import { createWorldLibrary } from './world-library.js?v=hood1';
-import { createMainMenu } from './main-menu.js?v=hood1';
-import { createCharacterEditor } from './character-editor.js?v=hood1';
-import { mirror,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js?v=hood1';
+import { createWorldLibrary } from './world-library.js?v=ride2';
+import { createMainMenu } from './main-menu.js?v=ride2';
+import { createCharacterEditor } from './character-editor.js?v=ride2';
+import { mirror,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js?v=ride2';
 import { forestCard,startingDirectory } from './forest-walk.js';
 
 let library, startupError=null, launching=false, directory=startingDirectory();
@@ -79,12 +79,12 @@ const menu=createMainMenu({
 // Browsers remember failed imports by URL until the document is reloaded.
 // Retry just the module, never the creation, authentication or save request.
 async function loadScene(){
- try{return await import('./app.js?v=hood1');}
+ try{return await import('./app.js?v=ride2');}
  catch(error){
   if(!(error instanceof TypeError))throw error;
   menu.setBusy(true,'Повторяем загрузку игры…');
   await new Promise(done=>setTimeout(done,600));
-  try{return await import('./app.js?v=hood1&retry='+Date.now());}
+  try{return await import('./app.js?v=ride2&retry='+Date.now());}
   catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
  }
 }

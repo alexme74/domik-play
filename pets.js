@@ -1,3 +1,4 @@
+import {playVoice} from './pet-voice.js?v=ride2';
 // The building save owns placements. This small simulation owns only pet needs,
 // current positions and mess, so wandering never moves an item in the editor.
 const STORAGE = 'domik-pets-v1';
@@ -26,6 +27,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
   let state = {floors: [], walls: [], furniture: []}, collisionState = state;
   let floorSet = new Set(), care = [], navigation = new Map();
   let clock = 0, lastSave = 0, lastNotice = -10, playing = false, firstVoiceAt = 0;
+  let greetings=[];
   let audio = null, audioEnabled = true, lastSound = -10;
   let saved = {animals: {}, waste: []}, restoredWaste = false, initialized = false;
   try {
@@ -72,33 +74,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     pet.voiceTimer = 1.1;
     if (!audioEnabled || !audio || audio.state !== 'running') return;
     lastSound = clock;
-    const start = audio.currentTime, cat = pet.type === 'cat';
-    const gain = audio.createGain();
-    gain.gain.setValueAtTime(.0001, start);
-    gain.gain.exponentialRampToValueAtTime(cat ? .032 : .025, start + .035);
-    gain.gain.exponentialRampToValueAtTime(.0001, start + (cat ? .58 : .2));
-    gain.connect(audio.destination);
-    const source = audio.createOscillator();
-    source.type = cat ? 'triangle' : 'sawtooth';
-    source.frequency.setValueAtTime(cat ? 660 : 165, start);
-    source.frequency.exponentialRampToValueAtTime(cat ? 920 : 95, start + (cat ? .18 : .06));
-    source.frequency.exponentialRampToValueAtTime(cat ? 430 : 68, start + (cat ? .55 : .18));
-    const filter = audio.createBiquadFilter();
-    filter.type = 'bandpass'; filter.frequency.value = cat ? 1200 : 520; filter.Q.value = .8;
-    source.connect(filter); filter.connect(gain);
-    source.start(start); source.stop(start + (cat ? .62 : .24));
-    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
-    if (!cat) {
-      const second = audio.createOscillator(), envelope = audio.createGain();
-      second.type = 'sawtooth'; second.frequency.setValueAtTime(135, start + .27);
-      second.frequency.exponentialRampToValueAtTime(65, start + .43);
-      envelope.gain.setValueAtTime(.0001, start + .27);
-      envelope.gain.exponentialRampToValueAtTime(.012, start + .30);
-      envelope.gain.exponentialRampToValueAtTime(.0001, start + .46);
-      second.connect(envelope); envelope.connect(audio.destination);
-      second.start(start + .27); second.stop(start + .48);
-      second.onended = () => { second.disconnect(); envelope.disconnect(); };
-    }
+    playVoice(audio,pet.type);
   }
 
   // Half-cell navigation keeps pets away from walls and large furniture. Every
@@ -431,12 +407,20 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     }
     if (leashId && context.player) leadPlayer = {...context.player};
     else if (leashId) releaseLeash();
-    if (!wasPlaying) firstVoiceAt = clock + .65;
+    if (!wasPlaying) {
+      greetings=[...new Set(Array.from(animals.values(),p=>p.type))];
+      firstVoiceAt=clock+.65;
+      for(const pet of animals.values())pet.lastVoice=clock;
+    }
     clock += dt;
-    if (firstVoiceAt && clock >= firstVoiceAt) {
-      const first = animals.values().next().value;
-      if (first) { voice(first, true); notify(`${first.type === 'cat' ? 'Мяу!' : 'Гав!'} ${nameOf(first.type)} рад тебя видеть.`); }
-      firstVoiceAt = 0;
+    if (greetings.length && clock>=firstVoiceAt && audioEnabled && audio?.state==='running') {
+      const kind=greetings.shift();
+      const pet=Array.from(animals.values()).find(v=>v.type===kind);
+      if (pet) {
+        voice(pet,true);
+        notify(kind==='cat'?'Мяу! Котик рад тебя видеть.':'Гав! Собачка рада тебя видеть.');
+      }
+      firstVoiceAt=clock+2.4;
     }
     for (const pet of animals.values()) {
       pet.hunger = Math.max(0, pet.hunger - dt * .006);

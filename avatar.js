@@ -34,7 +34,7 @@ export function createAvatar({scene,appearance}){
   const shoulder=S(body,side*(female?.144:.152),.354,.005,female?.088:.095,'#db9950',[1.16,.75,1.04],'top');
   shoulder.rotation.z=-side*.26;
  }
- S(body,0,-.015,0,.17,'#3c5c56',[1,.45,.7],'bottom');
+ S(body,0,-.015,0,.17,'#3c5c56',[1,.45,.7],'bottom').name='avatar-hips';
  C(body,0,.49,0,female?.054:.06,female?.067:.074,.15,skin);
  const headPartsStart=body.children.length;
  const face=addAvatarFace(body,S,look);
@@ -129,9 +129,11 @@ export function createAvatar({scene,appearance}){
   const leg=new THREE.Group();leg.name=side<0?'left-thigh':'right-thigh';leg.position.set(side*.10,0,0);rig.add(leg);const thigh=C(leg,0,-.115,0,.084,.071,.23,'#3c5c56','bottom');thigh.scale.z=1.12;
   const knee=new THREE.Group();knee.name=side<0?'left-knee':'right-knee';knee.position.y=-.23;leg.add(knee);S(knee,0,0,-.005,.066,skin,[.95,1,1.1]);C(knee,0,-.11,0,.064,.052,.22,skin);const trouser=C(knee,0,-.105,0,.074,.064,.22,'#3c5c56','bottom');trouser.scale.z=1.12;
   const boot=C(knee,0,-.185,-.012,.08,.079,.11,'#e9d9bd','shoes');
-  S(knee,0,-.265,-.055,.10,'#e9d9bd',[.9,.6,1.45],'shoes');B(knee,0,-.322,-.05,.17,.025,.28,'#7e725d');S(knee,0,-.28,-.121,.064,'#e9d9bd',[1.25,.55,1.05],'shoes');
+  S(knee,0,-.265,-.055,.10,'#e9d9bd',[.9,.6,1.45],'shoes');
+  S(knee,0,-.311,-.054,.1,'#736449',[.81,.216,1.34]);
+  S(knee,0,-.28,-.121,.064,'#e9d9bd',[1.25,.55,1.05],'shoes');
   const lace=new THREE.Group();knee.add(lace);
-  B(lace,0,-.307,-.054,.178,.029,.291,'#fff3d9');
+  S(lace,0,-.303,-.06,.1,'#fff3d9',[.89,.236,1.42]);
   for(const z of [-.128,-.107,-.086]){
    const knot=B(lace,0,-.215,z,.096,.011,.012,'#fff6df');
    knot.rotation.y=side*(z===-.107?-.14:.14);
@@ -277,12 +279,21 @@ export function createAvatar({scene,appearance}){
   if(!pose&&lastJumpHeight>.001&&!airborne)landingTime=.18;
   landingTime=Math.max(0,landingTime-dt);lastJumpHeight=jumpHeight;
   if(gesture){gesture.elapsed+=dt;if(gesture.elapsed>=gesture.duration)clearGesture();}
-  avatar.position.set(player.x,floorY+.015+jumpHeight,player.z);
+  avatar.position.set(player.x,floorY+(pose==='sit'&&player.riding?0:.015)+jumpHeight,player.z);
+  const riding=pose==='sit'&&player.riding;
+  // Vehicle facing is opposite the avatar's local forward axis.
+  avatar.rotation.order='YXZ';
+  avatar.rotation.x=riding?player.seatPitch||0:0;
+  avatar.rotation.z=riding?-(player.seatBank||0):0;
   ring.position.y=.025-jumpHeight;
   const target=player.facing??player.yaw??0,delta=Math.atan2(Math.sin(target-avatar.rotation.y),Math.cos(target-avatar.rotation.y));avatar.rotation.y=pose?target:avatar.rotation.y+delta*Math.min(1,dt*13);
   face.animate(dt);
   const swing=moving&&!pose?Math.sin(player.bob)*(.59+.04*youth-.095*seniority):0;
-  rig.scale.setScalar(heightScale*(pose==='lie'?.68:1));rig.position.set(0,pose==='lie'?.17:pose==='sit'?.025:.57*heightScale,pose==='lie'?-.21:0);rig.rotation.set(pose==='lie'?Math.PI/2:0,0,0);
+  // The lowest point of the hips is .0915 units below the pivot. The top
+  // of the seat, independent of floor height, is the origin of the pose.
+  rig.scale.setScalar(heightScale*(pose==='lie'?.59:1));
+  rig.position.set(0,pose==='lie'?.119*heightScale-.015:pose==='sit'?.096*heightScale-(riding?0:.015):.57*heightScale,pose==='lie'?-.227:0);
+  rig.rotation.set(pose==='lie'?Math.PI/2:0,0,0);
   body.position.y=moving&&!pose?Math.abs(Math.sin(player.bob))*.018:Math.sin((player.bob||0)*.5)*.002;body.rotation.x=pose==='sit'?.045:moving&&!pose?.035:0;
   body.rotation.y=moving&&!pose?Math.sin(player.bob)*.035:0;body.rotation.z=moving&&!pose?Math.sin(player.bob)*.025:0;
   if(!pose)body.rotation.x-=.105*seniority;
@@ -292,14 +303,36 @@ export function createAvatar({scene,appearance}){
   skirt.scale.set(pose==='sit'?.8:1,1,pose==='sit'?.32:pose==='lie'?.62:1);
   coat.scale.y=coatScaleY*(pose==='sit'?.5:1);coat.position.y=pose==='sit'?.06:-.04;
   for(let i=0;i<2;i++){
+   legs[i].leg.rotation.set(0,0,0,'XYZ');
+   legs[i].knee.rotation.set(0,0,0,'XYZ');
    legs[i].leg.rotation.x=pose==='sit'?Math.PI/2:pose==='lie'?1.45:(i===0?swing:-swing);
    legs[i].knee.rotation.x=pose==='sit'?-Math.PI/2:pose==='lie'?-1.85:Math.max(0,(i===0?-swing:swing))*.3;
    arms[i].arm.rotation.set(pose==='sit'?.55:pose==='lie'?1.05:(i===0?-swing:swing)*.7,0,(i===0?-1:1)*(pose==='lie'?.12:.035));arms[i].elbow.rotation.x=pose==='sit'?.6:pose==='lie'?1.1:.1;
+   if(pose==='sit'&&player.riding){
+    const side=i===0?-1:1;
+    if(player.riding==='bike'){
+     body.rotation.x=player.passenger?-.03:-.16;head.rotation.x=player.passenger?0:.1;
+     // Clear the engine on short rigs without scaling the motorcycle.
+     legs[i].leg.rotation.set(1.55,-side*(.99+(1-heightScale)*1.14),0,'YXZ');
+     legs[i].knee.rotation.set(-1.55,side*(.88+(1-heightScale)*1.14),0);
+    }
+    if(!player.passenger){
+     // Solve shoulder and elbow angles for the grip, relative to the cushion.
+     const bike=player.riding==='bike',plane=player.riding==='plane';
+     const forward=(bike?.318:plane?.353:.399)/heightScale+.345*Math.sin(body.rotation.x);
+     const down=.345*Math.cos(body.rotation.x)+.096-(bike?.255:plane?.293:.32)/heightScale;
+     const upper=.22,lower=.205,reach=Math.min(upper+lower,Math.hypot(forward,down));
+     const elbow=Math.acos(THREE.MathUtils.clamp((reach*reach-upper*upper-lower*lower)/(2*upper*lower),-1,1));
+     arms[i].arm.rotation.x=Math.atan2(forward,down)-Math.atan2(lower*Math.sin(elbow),upper+lower*Math.cos(elbow))-body.rotation.x;
+     arms[i].arm.rotation.z=side*(bike?.08:-.24);
+     arms[i].elbow.rotation.x=elbow;
+    }
+   }else legs[i].leg.rotation.z=0;
    if(airborne){legs[i].leg.rotation.x=.16;legs[i].knee.rotation.x=jumpVelocity>0?-.62:-.30;arms[i].arm.rotation.z=(i===0?-1:1)*.18;}
    else if(landingTime&&!pose){const soften=Math.sin(landingTime/.18*Math.PI);legs[i].leg.rotation.x+=.16*soften;legs[i].knee.rotation.x-=.32*soften;}
   }
   if(landingTime&&!pose)rig.position.y-=Math.sin(landingTime/.18*Math.PI)*.035;
-  if(heldItem&&pose!=='lie'){arms[1].arm.rotation.x=.48;arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie';
+  if(heldItem&&pose!=='lie'&&!riding){arms[1].arm.rotation.x=.48;arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding;
   if(gesture&&pose!=='lie'){
    const t=gesture.elapsed,fade=Math.min(1,t/.18,(gesture.duration-t)/.22),weight=THREE.MathUtils.smoothstep(fade,0,1);
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);

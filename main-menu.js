@@ -1,6 +1,6 @@
 import {wordmark,mapStamp} from './story-art.js';
-import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js?v=hood1';
-import { countPieces } from './model.js?v=hood1';
+import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js?v=ride2';
+import { countPieces } from './model.js?v=ride2';
 
 const ICONS = {
  key: '<circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-4 4 3 3m-1-5 3 3"/>',

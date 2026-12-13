@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=hood1';
+import {createAvatar} from './avatar.js?v=ride2';
 
 const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg>';
 const actions={wave:['Помахать','👋','машет тебе'],heart:['Улыбнуться','💚','улыбается тебе'],five:['Дать пять','✋','предлагает дать пять'],accept:['Ответить','🙌','даёт тебе пять!']};
@@ -141,7 +141,11 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    }
    const model=peer.avatar;
    if(model.group.userData.outfit!==p.outfit)model.setOutfit(p.outfit);
-   if(model.group.userData.pose!==(p.pose||null))model.setPose(p.pose);
+   if(model.group.userData.pose!==(p.pose||null)){
+    model.setPose(p.pose);
+    // A pose change moves the pivot from feet to cushion or back in one frame.
+    peer.x=p.x;peer.z=p.z;peer.level=p.y;peer.height=p.jumpHeight;
+   }
    if(model.group.userData.heldItem!==p.held)model.setHeldItem(p.held);
    if(p.gesture&&p.gesture!==peer.gesture)model.playGesture(p.gesture,1.2);
    peer.gesture=p.gesture;
@@ -179,7 +183,7 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    if(stopped||!session.guestEnabled)return;
    if(session.guest&&result.world){applyMap(result.world);result.applied();}
    reconcile(result);
-   riders?.(result.players,packet.ride,result.seat);
+   riders?.(result.players,packet.ride,result.seat,result.parking);
    const active=packet.ride?.speed||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.ride?.speed||p.moving||p.jumpHeight||p.gesture);
    delay=document.hidden?1400:active?170:peers.size?400:1250;
   }catch(error){
@@ -216,11 +220,11 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    const d=distance(peer,p),k=d>5?1:1-Math.exp(-dt*12);
    peer.x+=(p.x-peer.x)*k;peer.z+=(p.z-peer.z)*k;
    peer.level+=(p.y-peer.level)*k;peer.height+=(p.jumpHeight-peer.height)*k;
-   const seated=p.ride&&seatPosition?.(p.ride.id,!p.owner);
-   if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=p.y;}
+   const seated=p.ride&&seatPosition?.(p.ride.id,!Number.isFinite(p.ride.x));
+   if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=seated.y;}
    const walking=!seated&&(p.moving||d>.055);
    if(walking)peer.bob+=dt*10;
-   model.update({x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??p.facing,jumpHeight:peer.height,jumpVelocity:p.jumpVelocity},dt,walking,peer.level);
+   model.update({...seated,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??p.facing,jumpHeight:peer.height,jumpVelocity:p.jumpVelocity},dt,walking,peer.level);
    point.set(peer.x,peer.level+peer.height+(p.pose==='lie'?.65:p.pose==='sit'?1.32:1.85)*model.heightScale,peer.z).project(camera);
    peer.label.hidden=point.z>=1||point.z<=-1||Math.abs(point.x)>.99||Math.abs(point.y)>1;
    if(peer.label.hidden)continue;
@@ -235,5 +239,5 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   for(const p of peers.values())if(Math.hypot(p.x-x,p.z-z)<1.65)return true;
   return false;
  }
- return {stop,update,near};
+ return {stop,update,near,refresh(){fast=true;schedule(0);}};
 }

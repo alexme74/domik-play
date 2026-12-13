@@ -101,6 +101,10 @@ export function getExpansionRemoval(state, cx, cz) {
   const touchesWall = wall => wall && (wall.axis === 'x'
     ? wall.x >= origin.x && wall.x < maxX && wall.z >= origin.z && wall.z <= maxZ
     : wall.axis === 'z' && wall.x >= origin.x && wall.x <= maxX && wall.z >= origin.z && wall.z < maxZ);
+  if(state.airfield){
+    const {x,z,rotation}=state.airfield,dx=rotation%180?16:4,dz=rotation%180?4:16;
+    if(x+dx>=origin.x&&x-dx<maxX&&z+dz>=origin.z&&z-dz<maxZ)return {allowed:false,reason:'На участке есть аэродром'};
+  }
   if ((state.floors || []).some(contains) || (state.furniture || []).some(contains) || (state.walls || []).some(touchesWall)) {
     return { allowed: false, reason: 'На участке есть постройки или предметы' };
   }

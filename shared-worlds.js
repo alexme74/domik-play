@@ -1,5 +1,5 @@
-import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=hood1';
-import { checkedRuntime, checkedWorld } from './world-library.js?v=hood1';
+import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=ride2';
+import { checkedRuntime, checkedWorld } from './world-library.js?v=ride2';
 import { forestCard, forestWalk } from './forest-walk.js';
 
 export const api='https://functions.yandexcloud.net/d4ege8gmc71f6clpe67v';

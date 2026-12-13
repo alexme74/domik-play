@@ -1,11 +1,11 @@
 // Footprints are half-width / half-depth in a one-metre building cell.
 export const FURNITURE = [
-  {type:'sofa',label:'Диван',category:'interior',footprint:[.44,.38],activity:'sit',seatHeight:.55},
+  {type:'sofa',label:'Диван',category:'interior',footprint:[.44,.38],activity:'sit',seatHeight:.55,seatFront:.33},
   {type:'table',label:'Круглый стол',category:'interior',footprint:[.42,.42]},
   {type:'diningtable',label:'Обеденный стол',category:'interior',footprint:[.46,.34],hint:'Соседние секции соединяются в один стол'},
-  {type:'bed',label:'Кровать',category:'interior',footprint:[.42,.47],activity:'rest'},
+  {type:'bed',label:'Кровать',category:'interior',footprint:[.42,.47],activity:'rest',seatHeight:.535},
   {type:'plant',label:'Комнатный цветок',category:'interior',footprint:[.28,.28]},
-  {type:'chair',label:'Кресло',category:'interior',footprint:[.33,.34],activity:'sit'},
+  {type:'chair',label:'Кресло',category:'interior',footprint:[.33,.34],activity:'sit',seatHeight:.52,seatFront:.275},
   {type:'wardrobe',label:'Гардеробный шкаф',category:'interior',footprint:[.44,.32],activity:'wardrobe',openable:true},
   {type:'bookshelf',label:'Книжный стеллаж',category:'interior',footprint:[.42,.24],activity:'read'},
   {type:'lamp',label:'Торшер',category:'interior',footprint:[.26,.26],interactive:'power',defaultOn:true,hint:'Включить или выключить свет'},
@@ -16,7 +16,7 @@ export const FURNITURE = [
   {type:'microwave',label:'Микроволновка',category:'kitchen',footprint:[.40,.32],interactive:'power',openable:true,defaultOn:false,hint:'Открыть или включить микроволновку'},
   {type:'washer',label:'Стиральная машина',category:'kitchen',footprint:[.38,.42],interactive:'power',openable:true,defaultOn:false,hint:'Открыть люк или запустить стирку'},
   {type:'dishwasher',label:'Посудомойка',category:'kitchen',footprint:[.38,.40],interactive:'power',openable:true,defaultOn:false,hint:'Открыть или включить посудомойку'},
-  {type:'toilet',label:'Унитаз',category:'bathroom',footprint:[.28,.40],activity:'toilet',interactive:'water',defaultOn:false,hint:'Сходить в туалет или включить смыв'},
+  {type:'toilet',label:'Унитаз',category:'bathroom',footprint:[.28,.40],activity:'toilet',seatHeight:.555,seatFront:.35,interactive:'water',defaultOn:false,hint:'Сходить в туалет или включить смыв'},
   {type:'basin',label:'Умывальник',category:'bathroom',footprint:[.37,.31],interactive:'water',defaultOn:false,hint:'Открыть или закрыть кран'},
   {type:'shower',label:'Душевая кабина',category:'bathroom',footprint:[.44,.44],interactive:'water',openable:true,defaultOn:false,hint:'Открыть дверцу или включить душ'},
   {type:'bathtub',label:'Ванна',category:'bathroom',footprint:[.46,.43],interactive:'water',defaultOn:false,hint:'Наполнить или опустошить ванну'},
@@ -42,3 +42,13 @@ export const FURNITURE = [
 ];
 
 export const FURNITURE_BY_TYPE = Object.fromEntries(FURNITURE.map(item => [item.type,item]));
+
+// The seat is measured at the contact surface. Keep the shins just beyond
+// the front lip even for shorter avatars, for each quarter turn of the item.
+export function furnitureSeat(item,scale=1){
+ const info=FURNITURE_BY_TYPE[item.type];
+ const forward=info.seatFront?info.seatFront+.088-.23*scale:0;
+ const yaw=(item.rotation||0)*Math.PI/180;
+ return {x:item.x+.5+Math.sin(yaw)*forward,z:item.z+.5+Math.cos(yaw)*forward,
+  y:.13+info.seatHeight,facing:yaw+Math.PI};
+}

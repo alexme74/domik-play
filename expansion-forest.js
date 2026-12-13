@@ -1,4 +1,4 @@
-import {generateTileNature,tileOrigin,TILE_SIZE,normalizeExpansions} from './map-expansion.js';
+import {generateTileNature,tileOrigin,TILE_SIZE,normalizeExpansions} from './map-expansion.js?v=ride2';
 import {addNatureVisual,NATURE_BY_TYPE} from './nature.js';
 
 /** Incremental scenery for purchased map tiles. Native plant ids survive rebuilds. */

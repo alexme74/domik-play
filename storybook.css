@@ -24,7 +24,8 @@ body.main-menu-open{background:var(--sky)}
 }
 #main-menu:before{
  content:"";position:fixed;inset:0;opacity:1;mask-image:none;
- background:var(--meadow) var(--crop-x) 60% / cover no-repeat;
+ background:var(--meadow-details) var(--crop-x) 60% / cover no-repeat,
+            var(--meadow) var(--crop-x) 60% / cover no-repeat;
 }
 #main-menu:not(.editing-character) .main-menu-layout{
  display:flex;align-items:center;justify-content:flex-end;max-width:none;min-height:100%;gap:0;

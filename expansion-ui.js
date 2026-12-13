@@ -1,4 +1,4 @@
-import { TILE_SIZE, MAX_EXPANSIONS, getWorldTiles, getExpansionOptions, tileOrigin, getExpansionRemoval } from './map-expansion.js';
+import { TILE_SIZE, MAX_EXPANSIONS, getWorldTiles, getExpansionOptions, tileOrigin, getExpansionRemoval } from './map-expansion.js?v=ride2';
 
 /** The overview and the large ground tiles perform the same expansion action. */
 export function createExpansionUI({THREE,scene,getState,onExpand,onRemove,onToggle,onFocus}) {

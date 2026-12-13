@@ -1,9 +1,11 @@
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
-import { BUGGIES, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=hood1';
-import { FURNITURE } from './catalog.js';
+import {fieldClear,hangarWalls,onField} from './airfield.js?v=ride2';
+import {validCoating} from './wall-coverings.js?v=ride2';
+import { VEHICLES, isVehicle, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=ride2';
+import { FURNITURE } from './catalog.js?v=ride2';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
-import { normalizeExpansions, expandWorld, removeExpansion, isWorldCell, isWorldPoint, isWorldEdge, isExpansionNatureId, tileOrigin, getWorldTiles, TILE_SIZE, MAX_EXPANSIONS } from './map-expansion.js';
+import { normalizeExpansions, expandWorld, removeExpansion, isWorldCell, isWorldPoint, isWorldEdge, isExpansionNatureId, tileOrigin, getWorldTiles, TILE_SIZE, MAX_EXPANSIONS } from './map-expansion.js?v=ride2';
 import { normalizeTrail, trailRootId, originalTrailId, trailCount, trailIsOnLand, trailCrossesFloor, trailHasClearWidth, MAX_TRAILS, MAX_TRAIL_POINTS, forestTrailX } from './trails-model.js';
 import { trailFootprint, legacyTrailFootprints, areaDifference, areaSize, areaBounds, boundsOverlap, rectangleArea } from './trail-area.js';
 
@@ -16,7 +18,7 @@ const FLOOR_MATERIALS = new Set(['oak', 'stone']);
 const WALL_MATERIALS = new Set(['cream', 'brick', 'wood']);
 const WALL_TYPES = new Set(['wall', 'window', 'door']);
 const PATH_TYPES = new Set(['pathstone', 'pathgravel', 'pathwood']);
-const FURNITURE_BY_TYPE = new Map([...FURNITURE,...BUGGIES].map(item => [item.type, item]));
+const FURNITURE_BY_TYPE = new Map([...FURNITURE,...VEHICLES].map(item => [item.type, item]));
 const FURNITURE_TYPES = new Set(FURNITURE_BY_TYPE.keys());
 const NATURE_BY_TYPE = new Map(NATURE.map(item => [item.type, item]));
 const MAX_REMOVED_NATURE = 8192;
@@ -98,7 +100,7 @@ export function resolveTrail(state, rawTrail, blockedAreas = []) {
 
 function furnitureItem(piece, previous) {
   const item = { x: piece.x, z: piece.z, type: piece.type, rotation: normalizeRotation(piece.rotation) };
-  if (isBuggy(piece.type)) Object.assign(item,carFields({...piece,rotation:item.rotation}));
+  if (isVehicle(piece.type)) Object.assign(item,carFields({...piece,rotation:item.rotation}));
   if (FURNITURE_BY_TYPE.get(piece.type)?.openable) {
     const open = typeof piece.open === 'boolean' ? piece.open : previous?.type === piece.type ? previous.open : undefined;
     if (typeof open === 'boolean') item.open = open;
@@ -134,7 +136,8 @@ function replaceAt(array, item, key) {
   const id = key(item);
   const index = array.findIndex(p => key(p) === id);
   if (index === -1) return [...array, item];
-  if (Object.keys(item).every(k => array[index][k] === item[k])) return array;
+  if (Object.keys(item).length === Object.keys(array[index]).length &&
+      Object.keys(item).every(k => array[index][k] === item[k])) return array;
   return array.map((p, i) => i === index ? item : p);
 }
 
@@ -242,15 +245,17 @@ export function validateState(raw) {
     if (!p || !validEdge(state, p.x, p.z, p.axis) || !WALL_TYPES.has(p.type)) continue;
     if (p.type !== 'wall' && !adjacentFloor(state, p.x, p.z, p.axis)) continue;
     const wall = { x: p.x, z: p.z, axis: p.axis, type: p.type, material: WALL_MATERIALS.has(p.material) ? p.material : 'cream' };
+    for(const key of ['front','back'])if(validCoating(p[key]))wall[key]=p[key];
     walls.set(edgeKey(wall), wall);
   }
   state.walls = [...walls.values()];
   const furniture = new Map(), cars=new Set();
+  let buggies=0;
   for (const p of raw.furniture) {
-    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || (!isBuggy(p.type) && !hasFloor(state, p.x, p.z))) continue;
+    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || (!isVehicle(p.type) && !hasFloor(state, p.x, p.z))) continue;
     const item = furnitureItem(p);
-    if(isBuggy(item.type)){
-      if(cars.size>=MAX_BUGGIES||cars.has(item.carId)||furniture.has(furnitureKey(item)))continue;
+    if(isVehicle(item.type)){
+      if((isBuggy(item.type)&&++buggies>MAX_BUGGIES)||cars.has(item.carId)||furniture.has(furnitureKey(item)))continue;
       cars.add(item.carId);
     }
     furniture.set(furnitureKey(item), item);
@@ -287,6 +292,11 @@ export function validateState(raw) {
     }
     state.nature = [...nature.values()];
   }
+  if(Object.hasOwn(raw,'airfield')){
+    const air=raw.airfield;
+    if(air!==null&&!fieldClear(state,air,true))return null;
+    state.airfield=air&&{type:'airfield',x:air.x,z:air.z,rotation:air.rotation};
+  }
   if (Array.isArray(raw.removedNature)) state.removedNature = [...new Set(raw.removedNature.filter(id => validNatureId(state, id)))];
   return state;
 }
@@ -295,6 +305,29 @@ export function validateState(raw) {
 export function applyPiece(state, piece) {
   if (!piece || typeof piece !== 'object') return state;
   const { type, x, z, axis } = piece;
+  if(type==='airfield'){
+    const airfield={type,x,z,rotation:normalizeRotation(piece.rotation)};
+    if(state.airfield||!fieldClear(state,airfield))return state;
+    return {...state,airfield};
+  }
+  if(type==='remove-airfield')return state.airfield?{...state,airfield:null}:state;
+  if(type==='finish'){
+    const wall=state.walls.find(w=>w.x===x&&w.z===z&&w.axis===axis);
+    const {face,coating}=piece;
+    if(!wall||!['front','back','both'].includes(face)||!(validCoating(coating)||coating==='bare'))return state;
+    const next={...wall};
+    for(const key of face==='both'?['front','back']:[face]){
+      if(coating==='bare')delete next[key];else next[key]=coating;
+    }
+    const walls=replaceAt(state.walls,next,edgeKey);
+    return walls===state.walls?state:{...state,walls};
+  }
+  if(state.airfield){
+    if((type==='floor'||PATH_TYPES.has(type))&&onField(state.airfield,x+.5,z+.5,.49))return state;
+    if(WALL_TYPES.has(type)&&onField(state.airfield,x,z,1))return state;
+    if(NATURE_BY_TYPE.has(type)&&onField(state.airfield,x+.5,z+.5,1.1))return state;
+    if(type==='trail'&&piece.trail?.points?.some(p=>onField(state.airfield,p.x,p.z,1.5)))return state;
+  }
   if (type === 'expand') return expandWorld(state, piece.cx, piece.cz);
   if (type === 'remove-expansion') return removeExpansion(state, piece.cx, piece.cz);
   if (type === 'trail') {
@@ -344,15 +377,20 @@ export function applyPiece(state, piece) {
   if (WALL_TYPES.has(type)) {
     if (!validEdge(state, x, z, axis) || (type !== 'wall' && !adjacentFloor(state, x, z, axis))) return state;
     const wall = { x, z, axis, type, material: WALL_MATERIALS.has(piece.material) ? piece.material : 'cream' };
+    const original=state.walls.find(w=>edgeKey(w)===edgeKey(wall));
+    for(const key of ['front','back']){
+      const finish=piece[key]??original?.[key];
+      if(validCoating(finish))wall[key]=finish;
+    }
     const walls = replaceAt(state.walls, wall, edgeKey);
     return walls === state.walls ? state : { ...state, walls };
   }
   if (FURNITURE_TYPES.has(type)) {
     if (!validCell(state, x, z))return state;
-    if(isBuggy(type)){
-      if(countBuggies(state)>=MAX_BUGGIES||state.furniture.some(f=>f.carId===carFields(piece).carId))return state;
+    if(isVehicle(type)){
+      if((isBuggy(type)&&countBuggies(state)>=MAX_BUGGIES)||state.furniture.some(f=>f.carId===carFields(piece).carId))return state;
       if(!fits(vehicle(piece),(a,b,r)=>canWalk(state,a,b,r)))return state;
-    }else if(!hasFloor(state,x,z)||state.furniture.some(f=>isBuggy(f.type)&&f.x===x&&f.z===z))return state;
+    }else if(!hasFloor(state,x,z)||state.furniture.some(f=>isVehicle(f.type)&&f.x===x&&f.z===z))return state;
     const item = furnitureItem(piece, state.furniture.find(p => furnitureKey(p) === furnitureKey(piece)));
     const furniture = replaceAt(state.furniture, item, furnitureKey);
     return furniture === state.furniture ? state : { ...state, furniture };
@@ -415,6 +453,7 @@ export function applyPiece(state, piece) {
 /** Take only the selected object out of a temporary placement state. */
 export function withoutPiece(state, source) {
   const kind = source?.kind;
+  if(kind==='airfield'&&source.piece&&state.airfield)return {...state,airfield:null};
   const list = kind === 'floor' ? 'floors' : kind === 'wall' ? 'walls' : kind === 'nature' ? 'nature' : kind === 'furniture' ? 'furniture' : kind === 'path' ? 'paths' : null;
   if (!list || !source.piece) return state;
   const p = source.piece;
@@ -437,7 +476,7 @@ export function relocation(state, source, destination) {
   // A moved native object becomes an ordinary grid object; the original id
   // belongs only in removedNature so undo can restore it atomically.
   delete action.natureId;
-  if(isBuggy(action.type)){delete action.dx;delete action.dz;delete action.yaw;}
+  if(isVehicle(action.type)){delete action.dx;delete action.dz;delete action.yaw;}
   let valid = validCell(base, action.x, action.z);
   if (kind === 'wall') valid = validEdge(base, action.x, action.z, action.axis) && !base.walls.some(w => edgeKey(w) === edgeKey(action));
   else if (kind === 'floor') {
@@ -479,6 +518,9 @@ function collisionIndex(state) {
       }
     }
   };
+  for(const [a,b] of hangarWalls(state.airfield)){
+    insert({kind:'wall',ax:a.x,az:a.z,bx:b.x,bz:b.z},Math.min(a.x,b.x)-.1,Math.min(a.z,b.z)-.1,Math.max(a.x,b.x)+.1,Math.max(a.z,b.z)+.1);
+  }
   for (const wall of state.walls) {
     if (wall.type === 'door') continue;
     const bx = wall.x + (wall.axis === 'x' ? 1 : 0);
@@ -490,7 +532,7 @@ function collisionIndex(state) {
     let [hx, hz] = FURNITURE_BY_TYPE.get(item.type)?.footprint || [0.3, 0.3];
     const rotation = normalizeRotation(item.rotation);
     let x = item.x + 0.5, z = item.z + 0.5;
-    if(isBuggy(item.type)){
+    if(isVehicle(item.type)){
       const car=vehicle(item);x=car.x;z=car.z;
       const c=Math.abs(Math.cos(car.yaw)),s=Math.abs(Math.sin(car.yaw));
       [hx,hz]=[hx*c+hz*s,hx*s+hz*c];
@@ -507,7 +549,7 @@ function collisionIndex(state) {
         hz = (layout.maxZ - layout.minZ) / 2 + .01;
       }
     }
-    if (!isBuggy(item.type)&&rotation % 180 === 90) [hx, hz] = [hz, hx];
+    if (!isVehicle(item.type)&&rotation % 180 === 90) [hx, hz] = [hz, hx];
     insert({ kind: 'furniture', x, z, hx, hz }, x - hx, z - hz, x + hx, z + hz);
   }
   for (const item of state.nature || []) {
