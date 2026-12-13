@@ -29,7 +29,7 @@ export const FURNITURE = [
   {type:'robotvacuum',label:'Робот-пылесос',category:'electronics',footprint:[.24,.24],blocking:false,interactive:'power',defaultOn:false,hint:'Запустить или остановить уборку'},
   {type:'iphone',label:'iPhone',category:'electronics',mount:'surface',footprint:[0,0],blocking:false,activity:'gadget',hint:'Взять телефон'},
   {type:'headphones',label:'Наушники',category:'electronics',mount:'surface',footprint:[0,0],blocking:false,activity:'gadget',hint:'Послушать музыку'},
-  {type:'tvremote',label:'Пульт от телевизора',category:'electronics',mount:'surface',footprint:[0,0],blocking:false,activity:'gadget',hint:'Управлять телевизором'},
+  {type:'tvremote',label:'Пульт от телевизора',category:'electronics',mount:'surface',footprint:[0,0],blocking:false,activity:'gadget',hint:'Взять в руки и переключать каналы для всех зрителей'},
   {type:'tablet',label:'Планшет',category:'electronics',mount:'surface',footprint:[0,0],blocking:false,activity:'gadget',hint:'Взять планшет'},
   {type:'cat',label:'Котик',category:'pets',footprint:[.22,.39]},
   {type:'dog',label:'Собачка',category:'pets',footprint:[.25,.43]},

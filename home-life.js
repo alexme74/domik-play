@@ -1,8 +1,8 @@
-import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=grove1';
+import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=tv1';
 import {FISH} from './fishing-model.js';
 import {outfitsFor,normalizeOutfit} from './wardrobe.js?v=grove1';
 import {shirtIcon} from './tailor.js?v=hood1';
-import {GADGETS} from './gadgets.js';
+import {GADGETS} from './gadgets.js?v=tv1';
 
 export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
  const $=s=>document.querySelector(s),storage='domik-life-v1';
@@ -32,8 +32,19 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
  }
  function receiveFish(catchResult){const next=addFish(life,catchResult);if(next===life)return false;life=next;persist();return true;}
  function dropGadget(id){
-  if(!life.gadgets[id]||!onDropGadget?.(id))return false;
+  if(!life.gadgets[id])return false;
+  const result=onDropGadget?.(id);
+  if(!result)return false;
+  if(result==='pending'){if(dialog.open)dialog.close();return true;}
   life=removeGadget(life,id);persist();onGesture?.('reach');closeContext();if(dialog.open)dialog.close();return true;
+ }
+ function guestBag(ids){
+  if(!guest)return;
+  const gadgets={};
+  for(const id of ids)if(GADGETS.some(g=>g.id===id))gadgets[id]=(gadgets[id]||0)+1;
+  const added=Object.keys(gadgets).find(id=>gadgets[id]>(life.gadgets[id]||0));
+  const held=added?{kind:'gadget',id:added}:life.held;
+  life=restoreLife({...life,gadgets,held});persist();
  }
  function useGadget(id){
   if(!life.gadgets[id]||!onUseGadget||onUseGadget(id)===false)return false;
@@ -68,9 +79,10 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
   if(info.activity==='rest'){action('Лечь','lie');action('Спать до утра','sleep');}
   if(info.activity==='toilet')action('Сходить в туалет','toilet');
   if(info.activity==='play')action(item.type==='tv'?'Посмотреть телевизор':'Играть','play');
+  if(item.type==='tv'&&life.gadgets.tvremote)action('Открыть пульт','remote');
   if(info.activity==='gadget'){
-   if(guest)action(GADGETS.find(g=>g.id===item.type)?.useLabel||'Использовать','use-here');
-   else action('Взять в руки','take-gadget');
+   action('Взять в руки','take-gadget');
+   action(GADGETS.find(g=>g.id===item.type)?.useLabel||'Использовать','use-here');
   }
   if(info.openable)action(item.open?'Закрыть дверцу':'Открыть дверцу','open');
   if(info.activity==='wardrobe')actions.append(button('Выбрать одежду',()=>{if(!item.open)onAction('open',item);wardrobe();}));
@@ -98,7 +110,7 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
  }
  function inventory(){
   openDialog('Мой рюкзак','inventory');
-  content.append(p('Еду бери из холодильника, книги — из стеллажа, гаджеты — со столов и тумбочек. Рыбу можно поймать у озера. Всё сохраняется в этом мире.'));
+  content.append(p('Еду бери из холодильника, книги — из стеллажа, гаджеты — со столов и тумбочек. Рыбу можно поймать у озера.'+(guest?' При выходе вещи из рюкзака гостя вернутся на свои места.':'')));
   const rows=document.createElement('div');rows.className='inventory-list';content.append(rows);
   for(const fish of FISH)if(life.fish[fish.id]){
    const record=life.fish[fish.id],row=document.createElement('div');row.className='inventory-row';row.append(p(`🐟 ${fish.label} × ${record.count} · рекорд ${record.bestWeight} г`),button('Взять в руки',()=>{life=holdItem(life,{kind:'fish',id:fish.id});persist();dialog.close();}));rows.append(row);
@@ -143,5 +155,5 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
  $('#use-held').addEventListener('click',()=>{if(!life.held)return;if(life.held.kind==='food')consume(life.held.id);else if(life.held.kind==='gadget')useGadget(life.held.id);else if(life.held.kind==='fish'){onGesture?.('reach');toast(`${FISH.find(f=>f.id===life.held.id).label} · лучший улов ${life.fish[life.held.id].bestWeight} г`);}else read(life.held.id);});
  $('#stow-held').addEventListener('click',()=>{life={...life,held:null};persist();toast('Предмет убран в рюкзак');});
  persist();
- return {showFurniture,closeContext,inventory,updateHeld,receiveGadget,receiveFish,save,get state(){return restoreLife(life);},get context(){return context;},close(){closeContext();if(dialog.open)dialog.close();}};
+ return {showFurniture,closeContext,inventory,updateHeld,receiveGadget,guestBag,receiveFish,save,get state(){return restoreLife(life);},get context(){return context;},close(){closeContext();if(dialog.open)dialog.close();}};
 }

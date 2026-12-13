@@ -1,13 +1,20 @@
-const switches=['open','on','fanOn'];
+const switches=['open','on','fanOn','channel'];
 export const furnishingId=p=>p.type+':'+p.x+','+p.z;
 const flags=p=>Object.fromEntries(switches.filter(k=>typeof p[k]==='boolean').map(k=>[k,p[k]]));
 
 // Keep the saved layout separate from room-only switches, including old maps
 // that already carry explicit on/off defaults.
-export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,clock=()=>performance.now()}){
+export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,onLoans,arcade,clock=()=>performance.now()}){
  let original=new Map(),queue=[],recent=[],seq=0,v=-1,tick=-1,leader=true;
  let nextFrame=0,lastReply=-Infinity,contact,contactUntil=0;
  const contacts=new Map();
+ let pending=null,loansKey='',offset=Date.now()-clock(),best=Infinity,lastSample=-Infinity;
+ function transfer(action,id,target,done){
+  if(pending)return false;
+  const {x,z,rotation=0}=target;
+  pending={request:[++seq,action,id,x,z,rotation],done};
+  wake();return true;
+ }
  function enqueue(id,name,value){
   queue=queue.filter(e=>e[1]!==id||name!=='forget'&&e[2]!==name);
   queue.push([++seq,id,name,value]);wake();
@@ -40,7 +47,7 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,clo
  }
  function change(before,after){
   if(!before||!after)return;
-  for(const k of switches)if(after[k]!==before[k]&&typeof after[k]==='boolean')enqueue(furnishingId(after),k,after[k]);
+  for(const k of switches)if(after[k]!==before[k]&&(k==='channel'?Number.isInteger(after[k]):typeof after[k]==='boolean'))enqueue(furnishingId(after),k,after[k]);
  }
  function touched(target){
   if(!target)return;
@@ -50,6 +57,8 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,clo
   const now=clock();
   const state={active:active(),v,tick,changes:queue.slice(0,24)};
   if(!state.active)return state;
+  if(pending)state.transfer=pending.request;
+  if(arcade)state.arcade=arcade.request();
   if(now<contactUntil)state.contact=contact;
   state.lead=pets.lead();
   if(leader&&now>=nextFrame){
@@ -71,15 +80,29 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,clo
  function restore(){
   if(recent.length||queue.length)apply(changes());
  }
- function receive(result){
+ function receive(result,started){
   const live=result.live;if(!live)return;
   lastReply=clock();
+  // Use the shortest round trips to estimate server time. Local clock settings
+  // and the date the browser joined do not determine the programme's frame.
+  const rtt=lastReply-(started??lastReply);
+  if(Number.isFinite(live.time)&&rtt>=0&&(rtt<=best||lastReply-lastSample>30000)){
+   offset=live.time+rtt*.5-lastReply;best=rtt;lastSample=lastReply;
+  }
   const n=queue.length;
   queue=queue.filter(e=>e[0]>live.ack);
   if(live.items)recent=live.items;
   if(live.items||queue.length!==n||result.world)restore();
   if(queue.length)wake();
   v=live.v;tick=live.tick;
+  if(live.arcade)arcade?.receive(live.arcade,result.players);
+  if(live.loans){
+   const key=JSON.stringify(live.loans);
+   if(key!==loansKey||result.world){loansKey=key;onLoans?.(live.loans,result.peer);}
+  }
+  if(pending&&live.receipt?.[0]===pending.request[0]){
+   const {done}=pending;pending=null;done(live.receipt[1]);
+  }
   leader=live.leader===result.peer||!live.leader;
   if(live.animals){
    pets.receive(live.animals,leader);
@@ -91,6 +114,7 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,clo
    contacts.set(peer,id);pets.contact(target,x,z);
   }
  }
- return {layout,snapshot,savedPiece,change,touched,packet,receive,restore,changes,
+ return {layout,snapshot,savedPiece,change,touched,packet,receive,restore,changes,transfer,
+  forget:id=>enqueue(id,'forget',false),serverTime:()=>clock()+offset,
   get simulating(){return leader||clock()-lastReply>4000;}};
 }

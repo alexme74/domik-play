@@ -2,12 +2,13 @@ import * as THREE from './vendor/three.module.js';
 import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=grove1';
 import {makeHoodie} from './hoodie.js?v=hood1';
 import {createFabric} from './tailor.js?v=hood1';
-import {GADGETS,addGadgetVisual} from './gadgets.js';
+import {GADGETS,addGadgetVisual} from './gadgets.js?v=tv1';
 import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
 import {addAvatarFace} from './avatar-face.js?v=grove1';
 
 import {makeCanopy} from './parachute.js?v=room2';
+import {equipment} from './arcade-rules.js?v=tv1';
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
 export function createAvatar({scene,appearance}){
@@ -144,6 +145,50 @@ export function createAvatar({scene,appearance}){
   legs.push({leg,knee,trouser,boot,lace});
  }
  const held=new THREE.Group();held.name='held-item';held.position.set(.005,-.225,-.025);arms[1].elbow.add(held);
+ const helmet=new THREE.Group(),vest=new THREE.Group(),prize=new THREE.Group();
+ head.add(helmet);body.add(vest);held.add(prize);
+ helmet.name='reward-helmet';vest.name='reward-vest';prize.name='arcade-prize';
+ helmet.visible=vest.visible=prize.visible=false;
+ let gear={kind:0},gearBuilt=false;
+ function setGear(next={}){
+  const kind=equipment[next?.kind-1]?next.kind:0;
+  if(kind===gear.kind&&!!next?.vest===!!gear.vest&&!!next?.helmet===!!gear.helmet)return;
+  if(!gearBuilt){
+   gearBuilt=true;
+   S(helmet,0,.367,0,.202,'#22526c',[1,.82,1.04]);
+   C(helmet,0,.353,0,.205,.214,.044,'#164157',null,24);
+   S(helmet,0,.366,-.133,.144,'#f6b745',[1.29,.11,.88]);
+   S(helmet,0,.424,-.185,.047,'#ffd569',[1,1,.4]);
+   S(vest,0,.21,0,.23,'#23536a',[1,.86,.81]);
+   for(const side of [-1,1]){
+    B(vest,side*.133,.355,-.09,.083,.157,.14,'#224d68');
+    B(vest,side*.093,.182,-.172,.139,.136,.052,'#327994');
+    B(vest,side*.093,.218,-.204,.105,.023,.012,'#ffcb59');
+   }
+   B(vest,0,.071,-.137,.345,.057,.06,'#173a54');
+   B(vest,0,.216,.15,.36,.275,.092,'#244b62');
+   B(vest,0,.214,.201,.28,.167,.025,'#326782');
+   for(const x of [-1,1]){
+    B(vest,x*.132,.335,.122,.072,.183,.091,'#26566e');
+    B(vest,x*.054,.217,.222,.125,.033,.019,'#ffc747').rotation.z=x*.42;
+   }
+   B(vest,0,.10,.191,.35,.043,.018,'#152f40');
+   for(const [i,style] of equipment.entries()){
+    const toy=new THREE.Group();prize.add(toy);toy.name='spark-'+(i+1);
+    const size=[.16,.24,.275,.225][i];
+    S(toy,0,-.04,-.048,.09,style.color,[.86,size/.09,.9]);
+    C(toy,0,-size*.91,-.05,.079,.067,.077,'#203e60',null,16);
+    C(toy,0,-size*.91-.042,-.05,.05,.05,.02,'#91f3fb',null,16);
+    S(toy,0,.038,-.103,.05,'#ffdb6c',[.95,1.45,.76]);
+    for(let j=0;j<=i;j++)B(toy,0,-j*.034,-.13,.073,.015,.017,'#f6fcff');
+   }
+  }
+  gear={kind,vest:!!next?.vest,helmet:!!next?.helmet};
+  vest.visible=gear.vest;helmet.visible=gear.helmet;
+  prize.visible=!!kind;prize.children.forEach((item,i)=>item.visible=i+1===kind);
+  updateAccessories(getOutfit(avatar.userData.outfit,look.sex));
+  setHeldItem(heldItem);
+ }
  const heldItems={};
  for(const type of ['apple','sandwich','milk','carrot','hotdog','steak','sausage','sausages','cola','sprite','book','fishingrod','fish',...GADGETS.map(item=>item.id)]){heldItems[type]=new THREE.Group();heldItems[type].name='held-'+type;heldItems[type].visible=false;held.add(heldItems[type]);}
  S(heldItems.apple,0,-.015,-.025,.078,'#c9644e',[1,1.05,1]);C(heldItems.apple,0,.062,-.025,.009,.009,.04,'#70543e');S(heldItems.apple,.023,.065,-.025,.025,'#7c9c60',[1,.3,.6]);
@@ -235,9 +280,9 @@ export function createAvatar({scene,appearance}){
  }
  function updateAccessories(outfit){
   const hasHat=pose!=='lie'&&!!outfit.hat;
-  for(const [style,hat] of Object.entries(hats))hat.visible=hasHat&&outfit.hatStyle===style;
-  face.style(hasHat,pose==='lie',!pose&&!!outfit.backpack);
-  backpack.visible=!pose&&!!outfit.backpack;
+  for(const [style,hat] of Object.entries(hats))hat.visible=!gear.helmet&&hasHat&&outfit.hatStyle===style;
+  face.style(hasHat||!!gear.helmet,pose==='lie',!pose&&!!outfit.backpack);
+  backpack.visible=!pose&&!gear.vest&&!!outfit.backpack;
   fitHood(backpack.visible,pose==='lie');
  }
  function setOutfit(id){
@@ -346,7 +391,9 @@ export function createAvatar({scene,appearance}){
    arms[i].arm.rotation.set(.15,0,(i===0?-1:1)*2.65);arms[i].elbow.rotation.x=.48;
    legs[i].leg.rotation.x=.46+i*.12;legs[i].knee.rotation.x=-.71;
   }
-  if(heldItem&&pose!=='lie'&&!riding&&!gliding){arms[1].arm.rotation.x=.48;arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding&&!gliding;
+  if((heldItem||gear.kind)&&pose!=='lie'&&!riding&&!gliding){arms[1].arm.rotation.x=gear.kind?.98:.48;arms[1].elbow.rotation.x=gear.kind?.58:heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding&&!gliding;
+  if(gear.kind&&heldItem){prize.visible=heldItem!=='fishingrod'&&!gesture;heldItems[heldItem].visible=!prize.visible;}
+  else prize.visible=!!gear.kind;
   if(gesture&&pose!=='lie'){
    const t=gesture.elapsed,fade=Math.min(1,t/.18,(gesture.duration-t)/.22),weight=THREE.MathUtils.smoothstep(fade,0,1);
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);
@@ -388,5 +435,5 @@ export function createAvatar({scene,appearance}){
  function getHandPosition(){avatar.updateWorldMatrix(true,true);return arms[0].elbow.localToWorld(handPosition.set(0,-.205,0));}
  function getRodTipPosition(){avatar.updateWorldMatrix(true,true);return rodTip.getWorldPosition(rodTipPosition);}
  const eyeHeight={stand:heightScale*(AVATAR_EYE_HEIGHT.stand+youth*.038),sit:heightScale*(AVATAR_EYE_HEIGHT.sit+youth*.038),lie:AVATAR_EYE_HEIGHT.lie};
- return {group:avatar,eyeHeight,heightScale,update,setOutfit,setPose,setHeldItem,getHandPosition,getRodTipPosition,playGesture,clearGesture,get gesture(){return gesture?.type||null;}};
+ return {group:avatar,eyeHeight,heightScale,update,setOutfit,setPose,setGear,setHeldItem,getHandPosition,getRodTipPosition,playGesture,clearGesture,get gesture(){return gesture?.type||null;}};
 }

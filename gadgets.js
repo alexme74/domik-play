@@ -2,7 +2,7 @@
 export const GADGETS = Object.freeze([
   Object.freeze({id:'iphone',type:'iphone',label:'iPhone',emoji:'📱',useLabel:'Посмотреть телефон'}),
   Object.freeze({id:'headphones',type:'headphones',label:'Наушники',emoji:'🎧',useLabel:'Слушать музыку'}),
-  Object.freeze({id:'tvremote',type:'tvremote',label:'Пульт от ТВ',emoji:'📺',useLabel:'Переключить ТВ'}),
+  Object.freeze({id:'tvremote',type:'tvremote',label:'Пульт от ТВ',emoji:'📺',useLabel:'Открыть пульт'}),
   Object.freeze({id:'tablet',type:'tablet',label:'Планшет',emoji:'📲',useLabel:'Играть'}),
 ]);
 

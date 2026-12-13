@@ -1,9 +1,9 @@
 import * as THREE from './vendor/three.module.js';
 
 // Short, self-contained bursts. No terrain or building edits.
-export function impact(scene,x,z){
+export function impact(scene,x,z,altitude=0){
  const root=new THREE.Group();
- root.name='forest-impact';root.position.set(x,.36,z);scene.add(root);
+ root.name='forest-impact';root.position.set(x,.36+altitude,z);scene.add(root);
  const ball=new THREE.IcosahedronGeometry(1,1),wave=new THREE.TorusGeometry(1,.033,6,40);
  const make=color=>new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false});
  const colors=['#fffaaa','#ffbd38','#ff6424','#5e584f','#ab9d86'].map(make);

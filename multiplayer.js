@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=room2';
+import {createAvatar} from './avatar.js?v=tv1';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -158,6 +158,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
     peer.level=p.y;peer.height=p.jumpHeight;
    }
    if(model.group.userData.heldItem!==p.held)model.setHeldItem(p.held);
+   model.setGear(p.gear);
    if(p.gesture&&p.gesture!==peer.gesture)model.playGesture(p.gesture,1.2);
    peer.gesture=p.gesture;
    if(peer.data.building!==p.building||Math.round(distance(player,p))!==peer.distance)changed=true;
@@ -200,7 +201,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
    if(stopped||!session.guestEnabled)return;
    if(session.guest&&result.world){applyMap(result.world);result.applied();}
    reconcile(result);
-   live?.receive(result);
+   live?.receive(result,started);
    for(const [id,other] of peers)other.dog=result.live?.leads?.find(([peer])=>id===peer)?.[1]?.[0];
    riders?.(result.players,packet.ride,result.seat,result.parking);
    const active=packet.flights?.length||packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.flights?.length||p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);

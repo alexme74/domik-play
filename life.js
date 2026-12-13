@@ -1,6 +1,6 @@
 import { DEFAULT_OUTFIT, normalizeOutfit } from './wardrobe.js?v=grove1';
 import { normalizeAppearance } from './appearance.js?v=grove1';
-import { GADGETS } from './gadgets.js';
+import { GADGETS } from './gadgets.js?v=tv1';
 import { FISH } from './fishing-model.js';
 
 export const FOODS = [

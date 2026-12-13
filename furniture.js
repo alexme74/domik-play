@@ -3,9 +3,9 @@ import {motorModel} from './motors.js?v=room2';
 import {buildField} from './airfield.js?v=room2';
 import {isBuggy} from './buggy.js?v=room2';
 import {buildBuggy} from './buggy-visual.js?v=room2';
-import { FURNITURE_BY_TYPE } from './catalog.js?v=room2';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=tv1';
 import { getDiningLayout } from './dining-table.js';
-import { addGadgetVisual } from './gadgets.js';
+import { addGadgetVisual } from './gadgets.js?v=tv1';
 import {roundedBox} from './avatar-geometry.js?v=grove1';
 import {strokeBundle} from './strands.js';
 
@@ -88,7 +88,7 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
   }
 }
 
-import {chargingPost} from './electric.js?v=room2';
+import {chargingPost} from './electric.js?v=tv1';
 export function addFurnitureVisual(item, ctx) {
   if(item.type==='airfield')return buildField(item,ctx);
   const {THREE,parent,blob,cylinder} = ctx;
@@ -154,7 +154,8 @@ export function addFurnitureVisual(item, ctx) {
       pb(-.06,-.095,.055,.09,'#ec7454');pb(-.06,-.02,.055,.055,'#f7d798');pb(-.015,-.125,.035,.03,'#5d80a7');
       for(const x of [-.3,-.26,-.22])pb(x,.165,.025,.035,'#f7ecab');
     }else if(!game){
-      mountainChannel(THREE,picture,y,z,!!ctx.tvLayout);
+      if(ctx.television)ctx.television.mount(g,picture,y,z);
+      else mountainChannel(THREE,picture,y,z,!!ctx.tvLayout);
     }else{
       pb(0,-.135,.75,.15,'#5e9565');
       const mountain=box(picture,-.12,y-.035,z+.055,.28,.28,.01,'#7cb18a');mountain.rotation.z=Math.PI/4;

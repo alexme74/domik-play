@@ -1,10 +1,10 @@
-import {tvLayout} from './tv-layout.js?v=room2';
+import {tvLayout} from './tv-layout.js?v=tv1';
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
 import {isInPond} from './pond.js';
 import {fieldClear,hangarWalls,onField} from './airfield.js?v=room2';
 import {validCoating} from './wall-coverings.js?v=ride2';
 import { VEHICLES, isVehicle, isBuggy, isBike, countBikes, MAX_BIKES, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=room2';
-import { FURNITURE } from './catalog.js?v=room2';
+import { FURNITURE } from './catalog.js?v=tv1';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { normalizeExpansions, expandWorld, removeExpansion, isWorldCell, isWorldPoint, isWorldEdge, isExpansionNatureId, tileOrigin, getWorldTiles, TILE_SIZE, MAX_EXPANSIONS } from './map-expansion.js?v=ride2';

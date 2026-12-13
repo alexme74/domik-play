@@ -1,5 +1,5 @@
-import { validateState } from './model.js?v=room2';
-import { restoreLife } from './life.js?v=grove1';
+import { validateState } from './model.js?v=tv1';
+import { restoreLife } from './life.js?v=tv1';
 import { restoreNeeds } from './player-needs.js';
 
 export const WORLD_RUNTIME_KEYS = Object.freeze([

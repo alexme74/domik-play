@@ -29,16 +29,18 @@ export function tvLayout(world,item){
 // switch updates. The most recently touched half controls the entire screen.
 export function tvPower(world,changes){
  const order=new Map();let i=0;
- for(const [id,props] of changes)if(id.startsWith('tv:')&&typeof props.on==='boolean')order.set(id,++i);
+ for(const [id] of changes)if(id.startsWith('tv:'))order.set(id,++i);
  for(const item of world.furniture){
   if(item.type!=='tv')continue;
   const pair=tvLayout(world,item);
   if(!pair?.main)continue;
   const a='tv:'+key(item.x,item.z),b='tv:'+key(pair.partner.x,pair.partner.z);
   const latest=(order.get(b)||0)>(order.get(a)||0)?b:a;
-  const on=changes.get(latest)?.on??item.on;
-  if(typeof on==='boolean'&&(order.has(a)||order.has(b)||item.on!==pair.partner.on)){
-   changes.set(a,{on});changes.set(b,{on});
+  const previous=latest===a?b:a;
+  for(const field of ['on','channel']){
+   const value=changes.get(latest)?.[field]??changes.get(previous)?.[field]??item[field];
+   if(value===undefined||(!changes.has(a)&&!changes.has(b)&&item[field]===pair.partner[field]))continue;
+   for(const id of [a,b])changes.set(id,{...changes.get(id),[field]:value});
   }
  }
  return changes;
