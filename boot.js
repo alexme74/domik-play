@@ -76,13 +76,25 @@ const menu=createMainMenu({
  }
 });
 
+// Browsers remember failed imports by URL until the document is reloaded.
+// Retry just the module, never the creation, authentication or save request.
+async function loadScene(){
+ try{return await import('./app.js?v=forest2');}
+ catch(error){
+  if(!(error instanceof TypeError))throw error;
+  menu.setBusy(true,'Повторяем загрузку игры…');
+  await new Promise(done=>setTimeout(done,600));
+  try{return await import('./app.js?v=forest2&retry='+Date.now());}
+  catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
+ }
+}
 async function launch(id,store){
  if(launching)return;
  if(!store?.get(id))throw new Error('Этот мир не найден. Обнови список сохранений.');
  launching=true;
  menu.setBusy(true,'Открываем мир…');
  try {
-  const {startGame}=await import('./app.js?v=forest2');
+  const {startGame}=await loadScene();
   menu.hide();
   startGame({worldId:id,worldLibrary:store,onExit:()=>location.reload()});
  } catch(error) {
@@ -97,6 +109,7 @@ const visit=url.searchParams.get('visit');
 const target=visit||url.searchParams.get('world');
 const inviteQuery=target?'?'+(visit?'visit':'world')+'='+encodeURIComponent(target):'';
 if(target){url.searchParams.delete('visit');url.searchParams.delete('world');history.replaceState(null,'',url);}
+document.getElementById('loading-home')?.remove();
 if(startupError)menu.showError(startupError.message||'Не удалось открыть сохранённые миры.');
 let targetPending=!!target;
 function openTarget(){
