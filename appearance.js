@@ -22,6 +22,14 @@ export const EYE_COLORS = {
   blue: ['Голубые', '#5799c9'], navy: ['Синие', '#33548b'], grey: ['Серые', '#818c96'],
 };
 export const MIN_AGE = 6, MAX_AGE = 90;
+export function randomAppearance(random=Math.random) {
+  const pick=options=>{const keys=Object.keys(options);return keys[Math.floor(random()*keys.length)];};
+  return {
+    sex:random()<.5?'male':'female',age:MIN_AGE+Math.floor(random()*(MAX_AGE-MIN_AGE+1)),
+    hair:pick(HAIR_STYLES),hairColor:pick(HAIR_COLORS),skin:pick(SKIN_TONES),
+    eyeShape:pick(EYE_SHAPES),eyeColor:pick(EYE_COLORS),
+  };
+}
 export const DEFAULT_APPEARANCE = Object.freeze({
   sex: 'male', age: 25, hair: 'short', hairColor: 'chestnut', skin: 'light', eyeShape: 'almond', eyeColor: 'hazel',
 });

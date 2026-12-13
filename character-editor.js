@@ -1,4 +1,4 @@
-import {HAIR_STYLES,EYE_SHAPES,HAIR_COLORS,SKIN_TONES,EYE_COLORS,MIN_AGE,MAX_AGE,normalizeAppearance} from './appearance.js';
+import {HAIR_STYLES,EYE_SHAPES,HAIR_COLORS,SKIN_TONES,EYE_COLORS,MIN_AGE,MAX_AGE,normalizeAppearance,randomAppearance} from './appearance.js';
 import {OUTFITS} from './wardrobe.js';
 
 const choices=options=>Object.entries(options).map(([key,label])=>`<option value="${key}">${label}</option>`).join('');
@@ -15,7 +15,7 @@ function clothes(){
  return [...groups].map(([name,items])=>`<optgroup label="${name}">${choices(items)}</optgroup>`).join('');
 }
 
-export function createCharacterEditor(form,before){
+export function createCharacterEditor(form,before,{guest=false}={}){
  const appearance=normalizeAppearance();
  const stage=document.createElement('div'),fields=document.createElement('div');
  stage.className='character-stage';fields.className='character-fields';
@@ -74,6 +74,20 @@ export function createCharacterEditor(form,before){
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,rotation};};
  canvas.onpointermove=e=>{if(drag){rotation=drag.rotation+(e.clientX-drag.x)*.016;render();}};
  canvas.onlostpointercapture=()=>{drag=null;};
+ if(guest){
+  const shuffle=document.createElement('button');
+  shuffle.type='button';shuffle.className='random-visitor';
+  shuffle.innerHTML='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 8h.1M12 12h.1M16 16h.1M16 8h.1M8 16h.1" stroke-width="2.7"/></svg>Другой персонаж';
+  stage.append(shuffle);
+  shuffle.onclick=()=>{
+   Object.assign(appearance,randomAppearance());
+   age.value=appearance.age;
+   for(const key of ['hair','eyeShape'])fields.querySelector('#'+key).value=appearance[key];
+   outfit.selectedIndex=Math.floor(Math.random()*OUTFITS.length);
+   portrait=false;rotation=0;render();
+  };
+  shuffle.onclick();
+ }
  render();
  import('./character-preview.js').then(({createCharacterPreview})=>{
   if(closed)return;

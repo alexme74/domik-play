@@ -18,6 +18,7 @@ import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js';
 import { createExpansionUI } from './expansion-ui.js';
+import { setupGuestAccess } from './guest-access.js';
 import { createWorldBackup } from './world-backup.js';
 import { formatPieceCount } from './main-menu.js';
 import { createWildlife } from './wildlife.js';
@@ -29,6 +30,7 @@ const furnitureByType = new Map(FURNITURE.map(item=>[item.type,item]));
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+const guest=worldLibrary.guest===true;
 const savedWorld=worldLibrary.get(worldId);
 if(!savedWorld)throw new Error('Сохранённый мир не найден.');
 const runtime={...savedWorld.runtime};
@@ -227,6 +229,7 @@ function rebuild(){
 function storageError(){storageAvailable=false;$('#save-status').textContent='Не сохранено';$('#save-status').classList.add('save-error');}
 let lastNotice='';
 worldLibrary.events?.addEventListener('status',({detail:{message,error}})=>{
+ if(message==='Мир добавлен в общий список')toast(message);
  storageAvailable=!error;
  $('#save-status').textContent=error?'Не сохранено':message;
  $('#save-status').classList.toggle('save-error',error);
@@ -236,11 +239,13 @@ worldLibrary.events?.addEventListener('status',({detail:{message,error}})=>{
 // Commit once after the whole action, so moving an item into a backpack cannot
 // save the map and inventory on opposite sides of a failed storage write.
 function save(){
+ if(guest)return;
  if(!sessionReady||saving||saveQueued||exiting)return;
  saveQueued=true;
  queueMicrotask(()=>{saveQueued=false;if(!exiting)saveSession();});
 }
 function saveSession(finishStroke=false){
+ if(guest)return true;
  if(finishStroke===true)finishPathStroke();
  if(saving)return false;
  saving=true;
@@ -268,8 +273,8 @@ async function exitToMenu(){
  clearInterval(autosaveTimer);onExit();
 }
 function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2600);}
-function commit(next,petRelocation=null){if(JSON.stringify(next)===JSON.stringify(state))return false;history.push({world:structuredClone(state),petRelocation});if(history.length>60)history.shift();if(petRelocation)pets.relocate(petRelocation.from,petRelocation.to);state=next;rebuild();save();return true;}
-function undo(){finishPathStroke();cancelMove();if(!history.length)return;const previous=history.pop();if(previous.petRelocation)pets.relocate(previous.petRelocation.to,previous.petRelocation.from);state=previous.world;rebuild();save();toast('Последнее действие отменено');}
+function commit(next,petRelocation=null){if(guest||JSON.stringify(next)===JSON.stringify(state))return false;history.push({world:structuredClone(state),petRelocation});if(history.length>60)history.shift();if(petRelocation)pets.relocate(petRelocation.from,petRelocation.to);state=next;rebuild();save();return true;}
+function undo(){if(guest)return;finishPathStroke();cancelMove();if(!history.length)return;const previous=history.pop();if(previous.petRelocation)pets.relocate(previous.petRelocation.to,previous.petRelocation.from);state=previous.world;rebuild();save();toast('Последнее действие отменено');}
 
 const view={yaw:Math.PI*.22,pitch:.72,distance:24,target:new THREE.Vector3(8,.3,8)};
 const player={x:7.5,z:12,yaw:0,pitch:.55,firstPitch:0,distance:5.7,bob:0,facing:0,jumpHeight:0,jumpVelocity:0};
@@ -319,7 +324,7 @@ function updateCamera(){
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;updateCamera();}
 addEventListener('resize',resize);
 function setMode(next){
- if(next===mode)return;
+ if(next===mode||(guest&&next!=='play'))return;
  finishPathStroke();
  fishing?.cancel();
  expansionUI?.setActive(false);
@@ -356,6 +361,7 @@ function updateHint(){
  if(mode==='build'&&furnitureByType.get(selected)?.activity==='gadget')$('#hint').textContent='Положи на пол или мебель · В прогулке можно взять в руки';
 }
 function selectPiece(type){
+ if(guest)return;
  finishPathStroke();
  clearGroup(trailPreview);
  expansionUI?.setActive(false);
@@ -585,7 +591,9 @@ function furnitureAction(type,source){
  const item=state.furniture.find(f=>f.x===source.x&&f.z===source.z&&f.type===source.type);
  if(!item||!canInteract(item)){homeLife.closeContext();toast('Подойди поближе к предмету');return;}
  if(type==='inspect'){homeLife.showFurniture(item,furnitureByType.get(item.type));return;}
+ if(type==='use-here'){if(useGadget(item.type))homeLife.closeContext();return;}
  if(type==='take-gadget'){
+  if(guest)return;
   if(!GADGETS.some(g=>g.id===item.type))return;
   const next=applyPiece(state,{type:'erase',x:item.x,z:item.z,targetType:item.type});
   if(next===state||!homeLife.receiveGadget(item.type))return;
@@ -617,6 +625,7 @@ function refreshFurnitureState(item){
  return updated;
 }
 function dropGadget(id){
+ if(guest)return false;
  if(mode!=='play'||interaction||fishing?.active||sleepRemaining||!GADGETS.some(g=>g.id===id))return false;
  const candidates=state.floors.filter(f=>Math.hypot(f.x+.5-player.x,f.z+.5-player.z)<2.2&&lineClear(player,{x:f.x+.5,z:f.z+.5})&&!state.furniture.some(p=>p.x===f.x&&p.z===f.z&&furnitureByType.get(p.type)?.mount==='surface'));
  candidates.sort((a,b)=>(supportHeight(b)>0?1:0)-(supportHeight(a)>0?1:0)||Math.hypot(a.x+.5-player.x,a.z+.5-player.z)-Math.hypot(b.x+.5-player.x,b.z+.5-player.z));
@@ -669,15 +678,15 @@ function interact(){
  updateInteraction();
 }
 needs=createPlayerNeeds({onNotice:toast,storageBackend,onStorageError:storageError});
-homeLife=createHomeLife({storageBackend,onStorageError:storageError,getNearbyObjects:item=>state.furniture.filter(f=>f.x===item.x&&f.z===item.z&&f.type!==item.type&&canInteract(f)).map(f=>({item:f,label:furnitureByType.get(f.type).label})),onAction:furnitureAction,onDropGadget:dropGadget,onUseGadget:useGadget,onOutfit:id=>avatar.setOutfit(id),onHeld:id=>avatar.setHeldItem(id),onGesture:type=>avatar.playGesture(type==='change'?'reach':type,.8),onRead:()=>{needs.action('read');avatar.playGesture('read',2);},onConsume:(id,finish)=>{const type=FOODS.find(f=>f.id===id)?.drink?'drink':'eat';return startInteraction(type,{duration:2,label:type==='drink'?'Пьёшь':'Ешь',gesture:type,finish:()=>{if(finish())needs.action(type,{foodId:id});}});},renderOutfit,clearInput,toast});
+homeLife=createHomeLife({guest,storageBackend,onStorageError:storageError,getNearbyObjects:item=>state.furniture.filter(f=>f.x===item.x&&f.z===item.z&&f.type!==item.type&&canInteract(f)).map(f=>({item:f,label:furnitureByType.get(f.type).label})),onAction:furnitureAction,onDropGadget:dropGadget,onUseGadget:useGadget,onOutfit:id=>avatar.setOutfit(id),onHeld:id=>avatar.setHeldItem(id),onGesture:type=>avatar.playGesture(type==='change'?'reach':type,.8),onRead:()=>{needs.action('read');avatar.playGesture('read',2);},onConsume:(id,finish)=>{const type=FOODS.find(f=>f.id===id)?.drink?'drink':'eat';return startInteraction(type,{duration:2,label:type==='drink'?'Пьёшь':'Ешь',gesture:type,finish:()=>{if(finish())needs.action(type,{foodId:id});}});},renderOutfit,clearInput,toast});
 fishing=createFishing({THREE,scene,avatar,getPlayer:()=>player,
  getSpot:()=>{if(mode!=='play'||activity||interaction||sleepRemaining||player.jumpHeight>.02||!canMove(player.x,player.z)||isInside(state,player.x,player.z))return null;const spot=getFishingSpot(player.x,player.z);return spot&&lineClear(player,spot.target)?spot:null;},
  onStart:()=>{if(mode!=='play'||interaction||activity||sleepRemaining)return false;clearInput();homeLife.close();setInteractionButtons(true);player.facing=Math.atan2(player.x-POND.x,player.z-POND.z);player.yaw=player.facing;updateCamera();return true;},
  onStop:()=>{clearInput();setInteractionButtons(false);const held=homeLife.state.held;avatar.setHeldItem(held?.kind==='book'?'book':held?.kind==='fish'?'fish':held?.id||null);},
  onCatch:result=>{if(!homeLife.receiveFish(result)){toast('В рюкзаке уже много рыбы этого вида');return false;}needs.action('read');save();return true;},onNotice:toast
 });
-expansionUI=createExpansionUI({THREE,scene,getState:()=>state,onRemove:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'remove-expansion',cx,cz}));if(changed){fitMap(true);toast('Участок убран · Ctrl+Z — вернуть');}return changed;},onExpand:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'expand',cx,cz}));if(changed){fitMap(true);toast('Добавлен участок 64 × 64 м с новым лесом · Ctrl+Z — отменить');}return changed;},onToggle:active=>{finishPathStroke();cancelMove();hoverPointer=null;panMode=false;$('#pan-mode').setAttribute('aria-pressed','false');$('#pan-mode').classList.remove('active');if(active)fitMap(true);updateHint();updateGhost();},onFocus:(cx,cz)=>{const p=tileOrigin(cx,cz);view.target.set(p.x+TILE_SIZE/2,.3,p.z+TILE_SIZE/2);view.distance=60;view.pitch=.85;updateCamera();}});
-buildCatalog();
+if(!guest)expansionUI=createExpansionUI({THREE,scene,getState:()=>state,onRemove:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'remove-expansion',cx,cz}));if(changed){fitMap(true);toast('Участок убран · Ctrl+Z — вернуть');}return changed;},onExpand:(cx,cz)=>{const changed=commit(applyPiece(state,{type:'expand',cx,cz}));if(changed){fitMap(true);toast('Добавлен участок 64 × 64 м с новым лесом · Ctrl+Z — отменить');}return changed;},onToggle:active=>{finishPathStroke();cancelMove();hoverPointer=null;panMode=false;$('#pan-mode').setAttribute('aria-pressed','false');$('#pan-mode').classList.remove('active');if(active)fitMap(true);updateHint();updateGhost();},onFocus:(cx,cz)=>{const p=tileOrigin(cx,cz);view.target.set(p.x+TILE_SIZE/2,.3,p.z+TILE_SIZE/2);view.distance=60;view.pitch=.85;updateCamera();}});
+if(!guest)buildCatalog();
 $('#mode-toggle').addEventListener('click',()=>setMode(mode==='build'?'play':'build'));
 $('#pets-toggle').addEventListener('click',()=>{const details=$('#pet-details');details.hidden=!details.hidden;$('#pets-toggle').setAttribute('aria-expanded',String(!details.hidden));});
 $$('[data-piece]').forEach(b=>b.addEventListener('click',()=>selectPiece(b.dataset.piece)));
@@ -709,7 +718,14 @@ $('#jump-control').addEventListener('click',jump);$('#cancel-interaction').addEv
  addEventListener('keydown',()=>pets.unlockAudio());
 $$('[data-time]').forEach(b=>{b.classList.toggle('active',b.dataset.time===daylight.mode);b.setAttribute('aria-pressed',String(b.dataset.time===daylight.mode));b.addEventListener('click',()=>{daylight.setMode(b.dataset.time);$$('[data-time]').forEach(btn=>{btn.classList.toggle('active',btn===b);btn.setAttribute('aria-pressed',String(btn===b));});toast(b.dataset.time==='auto'?'Время идёт само. Полные сутки — 4 минуты.':b.dataset.time==='night'?'Ночь в лесу. В доме и вдоль тропинки горит свет.':'Солнечный день на лесной поляне');});});
 $('#help').addEventListener('click',()=>$('#help-dialog').showModal());
-createWorldBackup({parent:$('.header-right'),getWorld:()=>state,onNotice:toast,iconOnly:true,allowImport:false,
+setupGuestAccess(worldLibrary,clearInput);
+if(guest){
+ canvas.setAttribute('aria-label','Гостевая прогулка');
+ $('#mode-toggle').hidden=true;$('#mode-toggle').disabled=true;
+ $('#main-menu-button').title='Завершить прогулку';
+ $('#save-status').hidden=true;
+}
+if(!guest)createWorldBackup({parent:$('.header-right'),getWorld:()=>state,onNotice:toast,iconOnly:true,allowImport:false,
  onOpen:()=>{cancelMove();clearInput();saveSession(true);}
 });
 $('#main-menu-button').addEventListener('click',exitToMenu);
@@ -778,6 +794,11 @@ function tick(time){
  renderer.render(scene,camera);requestAnimationFrame(tick);
 }
 rebuild();resize();updateViewControl();updateHint();selectPiece('floor');
+if(guest){
+ setMode('play');
+ if(mode!=='play')throw new Error('В этом мире нет свободного места для прогулки.');
+ toast('Ты в гостях. Подойди к предмету и нажми E.');
+}
 if(savedPlayer){
  if(savedPlayer.view){
   const v=savedPlayer.view;
@@ -793,7 +814,8 @@ if(savedPlayer){
  updateViewControl();updateCamera();
 }
 sessionReady=true;saveSession();
-const autosaveTimer=setInterval(()=>{if(!exiting)saveSession();},10000);
+if(worldLibrary.localOnly)toast('Мир сохранён на устройстве. Синхронизация продолжится при подключении.');
+const autosaveTimer=guest?null:setInterval(()=>{if(!exiting)saveSession();},10000);
 requestAnimationFrame(tick);
 return {save:saveSession,exitToMenu};
 }

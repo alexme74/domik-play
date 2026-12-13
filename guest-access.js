@@ -1,0 +1,78 @@
+// Owner controls are available only in an authenticated, writable session.
+export function setupGuestAccess(session,clearInput){
+ const header=document.querySelector('.header-right');
+ if(session.guest){
+  document.body.classList.add('guest-mode');
+  const badge=document.createElement('span');
+  badge.className='guest-badge';badge.textContent='Гость';
+  badge.title='Доступны прогулки и взаимодействие с предметами';
+  header.prepend(badge);
+  const help=document.querySelector('#help-dialog form');
+  help.innerHTML=`<button type="submit" class="dialog-close icon-button" aria-label="Закрыть">×</button>
+   <span class="eyebrow">ГОСТЕВОЙ ДОСТУП</span><h2>Добро пожаловать!</h2>
+   <p class="dialog-intro">Исследуй дом и лес. Каждый визит начинается с нового персонажа. Постройки и обстановка остаются у хозяина без изменений.</p>
+   <div class="help-steps">
+    <div><p><strong>Прогулка</strong>WASD — идти, Shift — бежать, пробел — прыжок. Перетаскивай мышь для осмотра. V переключает камеру.</p></div>
+    <div><p><strong>В доме</strong>Подойди к предмету и нажми E. Можно сесть, поспать, взять еду, почитать или посмотреть телевизор. I открывает рюкзак.</p></div>
+    <div><p><strong>В лесу</strong>Погладь питомца клавишей E или позови собаку на прогулку клавишей L. У озера нажми F для рыбалки.</p></div>
+   </div><button class="primary-button">Продолжить прогулку</button>`;
+  return;
+ }
+ if(!session.setGuestAccess)return;
+ const control=document.createElement('button');
+ control.className='access-control glass-panel';control.type='button';
+ control.title='Гостевой доступ';control.setAttribute('aria-label',control.title);
+ control.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg><span>Гости</span>';
+ header.prepend(control);
+ const dialog=document.createElement('dialog');dialog.className='dialog guest-settings';
+ dialog.setAttribute('aria-labelledby','guest-title');
+ dialog.innerHTML=`<form>
+  <button class="dialog-close icon-button" type="button" aria-label="Закрыть">×</button>
+  <span class="eyebrow">НАСТРОЙКИ МИРА</span>
+  <h2 id="guest-title">Гостевой доступ</h2>
+  <p class="guest-state"></p>
+  <p>Когда вход открыт, любой игрок может гулять, пользоваться предметами и играть с питомцами без пароля. Строить и менять обстановку может только владелец.</p>
+  <p>Гости получают случайных персонажей. Твой рюкзак и прогресс им недоступны.</p>
+  <label for="visit-link">Ссылка на прогулку</label>
+  <input type="text" readonly class="main-menu-name" id="visit-link">
+  <button type="button" class="copy-visit">Скопировать ссылку</button>
+  <p role="status"></p><button class="primary-button" type="submit"></button>
+ </form>`;
+ document.body.append(dialog);
+ const form=dialog.querySelector('form'),submit=form.querySelector('[type=submit]');
+ const message=form.querySelector('[role=status]'),copy=form.querySelector('.copy-visit');
+ const link=form.querySelector('input');
+ link.value='https://alexme74.github.io/domik-play/?visit='+encodeURIComponent(session.get().id);
+ let busy=false;
+ function refresh(){
+  const enabled=session.guestEnabled;
+  control.classList.toggle('enabled',enabled);
+  form.querySelector('.guest-state').textContent=enabled?'Вход без пароля открыт':'Вход для гостей закрыт';
+  submit.textContent=enabled?'Закрыть гостевой вход':'Открыть вход без пароля';
+  copy.hidden=link.hidden=form.querySelector('label').hidden=!enabled;
+ }
+ function notice(text,error=false){
+  message.textContent=text;message.classList.toggle('failed',error);
+ }
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(link.value);notice('Ссылка скопирована.');}
+  catch{link.select();notice('Скопируй выделенную ссылку.');}
+ };
+ control.onclick=()=>{clearInput();refresh();notice('');dialog.showModal();};
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(busy)return;
+  busy=true;
+  for(const node of form.elements)node.disabled=true;
+  notice('Сохраняем настройки…');
+  try{
+   await session.setGuestAccess(!session.guestEnabled);
+   refresh();
+   notice(session.guestEnabled?'Можешь отправить ссылку друзьям.':'Новые гости больше не смогут войти.');
+  }catch(error){notice(error.message,true);}
+  finally{busy=false;for(const node of form.elements)node.disabled=false;}
+ };
+ form.querySelector('.dialog-close').onclick=()=>dialog.close();
+ dialog.oncancel=e=>{if(busy)e.preventDefault();};
+ refresh();
+}

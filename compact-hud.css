@@ -1,6 +1,21 @@
 /* Persistent information lives at the edges; details open only when requested. */
 .topbar{top:18px;left:20px;right:20px;height:48px}
 .header-right{gap:8px}
+.access-control,.guest-badge{display:inline-flex;align-items:center;justify-content:center;background:#fffef9ed;border-radius:14px;min-height:44px;padding:0 14px;gap:7px;font-size:14px;font-weight:750;color:#365942}
+.access-control svg{width:20px;height:20px}
+.access-control.enabled{background:#385f48;color:#fff}
+.access-control:hover{background:#e3edd9;color:#305437}
+body.playing .access-control,body.guest-mode #mode-toggle{display:none}
+.guest-badge{padding:0 7px;min-height:36px;background:#365f47;color:#fffaf0;font-size:12px}
+.guest-settings.dialog{padding:30px;width:min(425px,calc(100vw - 32px));text-align:left}
+.guest-settings.dialog h2{font-size:26px;margin:8px 0}
+.guest-settings p,.guest-settings label{font-size:14px;line-height:1.55;color:#4b6651}
+.guest-settings label{display:block;margin:12px 0 5px;font-weight:700}
+.guest-settings .guest-state{display:inline-block;padding:5px 10px;border-radius:8px;background:#e6efda;margin:5px 0 0;font-weight:700}
+.guest-settings [role=status].failed{color:#9d4936}
+.guest-settings .copy-visit{color:#365f47;width:100%;padding:12px 0 0;font-size:14px;font-weight:750}
+.guest-settings .primary-button{width:100%;margin-top:4px}
+@media(max-width:560px){.access-control{padding:0 10px}.access-control span{display:none}.guest-settings.dialog{padding:22px}}
 .header-right .help-button{width:40px;height:44px}
 .header-right .save-status,
 #player-needs .needs-title,#player-needs .needs-explanation,#player-needs .needs-hint{

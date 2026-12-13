@@ -6,19 +6,24 @@ const encode=value=>new TextEncoder().encode(value);
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const random=size=>crypto.getRandomValues(new Uint8Array(size));
 const busy='Сервис миров недоступен. Проверь подключение и повтори попытку.';
+const offline=()=>Object.assign(new Error(busy),{offline:true});
 async function request(path,data) {
  const body=data?JSON.stringify(data):undefined;
  let response;
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),path==='/create'?6500:18000);
  try {
   response=await fetch(api+path,{method:data?'POST':'GET',cache:'no-store',credentials:'omit',
-   headers:data?{'Content-Type':'application/json'}:{},body,signal:AbortSignal.timeout(18000),
+   headers:data?{'Content-Type':'application/json'}:{},body,signal:controller.signal,
    keepalive:path==='/save'&&body.length<60000});
- } catch { throw new Error(busy); }
+ } catch { throw offline(); }
+ finally{clearTimeout(timer);}
  if(!response.ok){
-  const msg={403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Скачай свою копию перед выходом.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
+  if(response.status>=500||response.status===408)throw offline();
+  const msg={404:'Владелец закрыл гостевой вход.',403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Скачай свою копию перед выходом.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
   throw Object.assign(new Error(msg[response.status]||busy),{status:response.status});
  }
- try{return await response.json();}catch{throw new Error(busy);}
+ try{return await response.json();}catch{throw offline();}
 }
 
 export async function listShared(){
@@ -54,6 +59,11 @@ export async function worldKeys({id,salt},password){
  async function unseal(value,kind){
   const bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));
   const zipped=await subtle.decrypt(params(bytes.slice(0,12),kind),key,bytes.slice(12));
+  return decompress(zipped);
+ }
+ return {id,proof,seal,unseal};
+}
+async function decompress(zipped){
   const reader=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
   let size=0;
   const chunks=[];
@@ -65,27 +75,81 @@ export async function worldKeys({id,salt},password){
    chunks.push(chunk);
   }
   return JSON.parse(await new Blob(chunks).text());
- }
- return {id,proof,seal,unseal};
 }
 async function pack(keys,world,revision){
  const payload=await keys.seal(world,'map/'+revision);
  if(payload.length>1500000)throw new Error('Большая карта. Скачай копию через дискету.');
  return {id:keys.id,proof:keys.proof,payload,pieceCount:countPieces(world),tileCount:1+(world.expansions?.length||0)};
 }
-export async function createShared(name,password,source=createEmptyWorld()){
+// If hosting is temporarily unreachable, keep the new map encrypted on the
+// device. Its stable ID also covers a lost response after a successful create.
+const draftPrefix='domik-pending-v1:';
+export function pendingWorlds(storage=localStorage){
+ const list=[];
+ for(let i=0;i<storage.length;i++){
+  const key=storage.key(i);
+  if(!key?.startsWith(draftPrefix))continue;
+  try{
+   const {info}=JSON.parse(storage.getItem(key));
+   if(info?.pending&&key===draftPrefix+info.id)list.push({...info,shared:true});
+  }catch{}
+ }
+ return list;
+}
+function saveDraft(storage,name,salt,packet){
+ const {id,payload,pieceCount,tileCount}=packet;
+ const info={id,name,salt,pieceCount,tileCount,pending:true,revision:0,updatedAt:new Date().toISOString()};
+ try{storage.setItem(draftPrefix+id,JSON.stringify({info,payload}));}
+ catch{throw new Error('Не удалось сохранить мир на устройстве. Проверь свободное место и повтори попытку.');}
+ return info;
+}
+export async function createShared(name,password,source=createEmptyWorld(),storage=globalThis.localStorage){
  if(password.length<8||!password.trim())throw new Error('В пароле должно быть хотя бы 8 символов.');
  const id=crypto.randomUUID(),salt=hex(random(32));
  const keys=await worldKeys({id,salt},password);
  const world=initializeForestTrail(checkedWorld(source));
- const info=await request('/create',{name,salt,...await pack(keys,world,1)});
+ const packet=await pack(keys,world,1);
+ let info;
+ try{info=await request('/create',{name,salt,...packet});}
+ catch(error){
+  if(!error.offline||!storage)throw error;
+  info=saveDraft(storage,name,salt,packet);
+ }
  return {info,keys,world};
 }
-export async function openShared(info,password){
+export async function openShared(info,password,storage=globalThis.localStorage){
  const keys=await worldKeys(info,password);
- const {payload,revision}=await request('/open',{id:info.id,proof:keys.proof});
+ if(info.pending){
+  const draft=JSON.parse(storage.getItem(draftPrefix+info.id));
+  if(!draft)throw new Error('Мир уже синхронизирован. Обнови список.');
+  let world;
+  try{world=await keys.unseal(draft.payload,'map/1');}
+  catch{throw new Error('Неверный пароль мира. Попробуй ещё раз.');}
+  return {info,keys,world:checkedWorld(world)};
+ }
+ return fetchRemote(info,keys);
+}
+async function fetchRemote(info,keys){
+ const {payload,revision,guestEnabled}=await request('/open',{id:info.id,proof:keys.proof});
  const world=checkedWorld(await keys.unseal(payload,'map/'+revision));
- return {info:{...info,revision},keys,world};
+ return {info:{...info,revision,guestEnabled},keys,world};
+}
+
+// Guest snapshots are opt-in public map data. They contain neither the owner
+// key nor the encrypted player save. Changes during a visit stay in memory.
+async function guestSnapshot(map){
+ const stream=new Blob([JSON.stringify(checkedWorld(map))]).stream().pipeThrough(new CompressionStream('gzip'));
+ const data=new Uint8Array(await new Response(stream).arrayBuffer());
+ let text='';
+ for(let i=0;i<data.length;i+=8192)text+=String.fromCharCode(...data.subarray(i,i+8192));
+ return btoa(text);
+}
+export async function visitShared(info,character){
+ const {snapshot}=await request('/visit',{id:info.id});
+ const bytes=Uint8Array.from(atob(snapshot),c=>c.charCodeAt(0));
+ const world=checkedWorld(await decompress(bytes));
+ const runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
+ return Object.freeze({guest:true,get:()=>({id:info.id,name:info.name,world,runtime})});
 }
 
 // Keep each visitor's character, inventory and view on their own device, encrypted.
@@ -96,7 +160,8 @@ export async function sharedSession({info,keys,world},character,storage=localSto
  let runtime=saved?checkedRuntime(await keys.unseal(saved,'player')):{};
  if(character)runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
  let revision=info.revision, sent=JSON.stringify(world), savedPlayer=saved&&!character?JSON.stringify(runtime):null;
- let pending=null,working=null,conflict=null;
+ let pending=null,working=null,conflict=null,guestEnabled=!!info.guestEnabled;
+ let localOnly=!!info.pending,retryAt=0;
  const events=new EventTarget();
  function signal(message,error=false){
   events.dispatchEvent(new CustomEvent('status',{detail:{message,error}}));
@@ -110,23 +175,59 @@ export async function sharedSession({info,keys,world},character,storage=localSto
     savedPlayer=player;
    }
    const text=JSON.stringify(state.world);
+   if(localOnly){
+    if(text!==sent)saveDraft(storage,info.name,info.salt,await pack(keys,state.world,1));
+    sent=text;
+    if(Date.now()<retryAt)continue;
+    retryAt=Date.now()+30000;
+    try{
+     const packet=await pack(keys,state.world,1);
+     let remote;
+     try{remote=await request('/create',{name:info.name,salt:info.salt,...packet});}
+     catch(error){
+      if(error.status!==409)throw error;
+      const opened=await fetchRemote({...info,pending:false},keys);
+      if(opened.info.revision!==1&&JSON.stringify(opened.world)!==text)throw error;
+      remote=opened.info;sent=JSON.stringify(opened.world);
+     }
+     revision=remote.revision;guestEnabled=!!remote.guestEnabled;localOnly=false;
+     storage.removeItem(draftPrefix+info.id);
+     signal('Мир добавлен в общий список');
+    }catch(error){
+     if(!error.offline)throw error;
+     continue;
+    }
+   }
    if(sent===text)continue;
    if(conflict)throw conflict;
    const packet=await pack(keys,state.world,revision+1);
+   if(guestEnabled)packet.snapshot=await guestSnapshot(state.world);
    const result=await request('/save',{...packet,revision});
    revision=result.revision; sent=text;
   }
  }
  function flush(){
   if(!working){
-   working=drain().then(()=>signal('Сохранено'),err=>{
+   working=drain().then(()=>signal(localOnly?'Сохранено на устройстве':'Сохранено'),err=>{
     if(err.status===409)conflict=err;
     signal(err.message,true);throw err;
    }).finally(()=>{working=null;});
   }
   return working;
  }
- return {events,flush,get:()=>({id:info.id,name:info.name,world,runtime}),
+ async function setGuestAccess(enabled){
+  while(working)await working;
+  if(localOnly)throw new Error('Гостевой вход станет доступен после синхронизации мира.');
+  if(conflict)throw conflict;
+  const change=async()=>{
+   const snapshot=enabled?await guestSnapshot(JSON.parse(sent)):null;
+   const result=await request('/access',{id:info.id,proof:keys.proof,revision,snapshot});
+   guestEnabled=result.guestEnabled;
+  };
+  working=change().finally(drain).finally(()=>{working=null;});
+  return working;
+ }
+ return {events,flush,setGuestAccess,get localOnly(){return localOnly;},get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
   saveSession(id,map,values){
    if(id!==info.id)throw new Error('Другой мир.');
    pending={world:structuredClone(map),runtime:{...values}};

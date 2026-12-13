@@ -3,7 +3,7 @@ import {FISH} from './fishing-model.js';
 import {OUTFITS,normalizeOutfit} from './wardrobe.js';
 import {GADGETS} from './gadgets.js';
 
-export function createHomeLife({onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
+export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
  const $=s=>document.querySelector(s),storage='domik-life-v1';
  let backend=storageBackend;
  try{if(backend===undefined)backend=globalThis.localStorage;}catch(error){onStorageError?.(error);}
@@ -67,7 +67,10 @@ export function createHomeLife({onAction,onOutfit,onHeld,onConsume,onGesture,onR
   if(info.activity==='rest'){action('Лечь','lie');action('Спать до утра','sleep');}
   if(info.activity==='toilet')action('Сходить в туалет','toilet');
   if(info.activity==='play')action(item.type==='tv'?'Посмотреть телевизор':'Играть','play');
-  if(info.activity==='gadget')action('Взять в руки','take-gadget');
+  if(info.activity==='gadget'){
+   if(guest)action(GADGETS.find(g=>g.id===item.type)?.useLabel||'Использовать','use-here');
+   else action('Взять в руки','take-gadget');
+  }
   if(info.openable)action(item.open?'Закрыть дверцу':'Открыть дверцу','open');
   if(info.activity==='wardrobe')actions.append(button('Выбрать одежду',()=>{if(!item.open)onAction('open',item);wardrobe();}));
   if(info.activity==='food'){

@@ -97,9 +97,12 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  form.append(formHeading, fieldLabel, nameInput, formInfo, submit);
  const credentials=element('div','world-credentials');
  const password=element('input','main-menu-name');
+ const visitInstead=button('visit-instead main-menu-secondary','Войти гостем без пароля','leaf');
+ visitInstead.hidden=true;visitInstead.onclick=()=>visit(selected);
+ if(online)form.append(visitInstead);
  const passLabel=element('label','main-menu-label','Пароль мира');passLabel.htmlFor='world-password';
  password.type='password';password.id='world-password';password.required=true;password.maxLength=128;
- const passNote=element('p','access-note','Название видят все. Играть и менять карту можно по паролю.');
+ const passNote=element('p','access-note','Название видят все. Пароль владельца даёт право строить. Гостевой вход можно открыть в игре.');
  const identity=element('div','world-identity');
  if(online){
   nameInput.placeholder='Придумай название';
@@ -126,7 +129,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  savedHeading.append(savedHeadingText, worldCount);
  const list = element('div', 'main-menu-world-list'); list.id = 'saved-worlds';
  const saveNote = element('p', 'main-menu-save-note'); saveNote.append(icon('check'), element('span', '', 'Миры сохраняются автоматически и при выходе в меню — в этом браузере.'));
- if(online)saveNote.querySelector('span').textContent='Карта сохраняется для всех, кто знает пароль. Твой персонаж остаётся в этом браузере.';
+ if(online)saveNote.querySelector('span').textContent='Владелец может строить. Гости гуляют и пользуются предметами. Каждый играет своим персонажем.';
  savedSection.append(savedHeading, list, saveNote);
  layout.append(intro, savedSection);
  const footer = element('footer', 'main-menu-footer'); footer.append(icon('leaf'), element('span', '', 'У большого уюта — маленькое начало'));
@@ -151,7 +154,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  function closeForm() {
   fileRead++; pendingBackup = null; form.hidden = true; actionArea.hidden = false; clearError();
   editor?.destroy(); editor = null; menu.classList.remove('editing-character');
-  selected=null;enterWorld=null;password.value='';menu.classList.remove('unlocking');
+  visitInstead.hidden=true;selected=null;enterWorld=null;password.value='';menu.classList.remove('unlocking');
   nameInput.setCustomValidity('');
  }
  function openForm(mode, name, details) {
@@ -170,17 +173,30 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    password.placeholder=mode==='unlock'?'Введи пароль':'От 8 символов';
    password.autocomplete=mode==='unlock'?'current-password':'new-password';
    passNote.hidden=mode==='unlock';
+   passLabel.textContent=mode==='unlock'?'Пароль владельца':'Пароль мира';
+   visitInstead.hidden=mode!=='unlock'||!selected?.guestEnabled;
    if(mode==='unlock'){
     menu.classList.add('unlocking');password.focus();return;
    }
   }
   if ((mode === 'create'||mode==='visitor') && createEditor) {
-   editor = createEditor(form, formInfo);
+   editor = createEditor(form,formInfo,{guest:!!selected?.visiting});
+   if(selected?.visiting){
+    formTitle.textContent='Персонаж гостя';
+    submit.querySelector('span').textContent='Начать прогулку';
+   }
    menu.classList.add('editing-character');
    menu.scrollTop = 0;
    formTitle.tabIndex = -1;
    formTitle.focus({preventScroll:true});
   } else { nameInput.focus(); nameInput.select(); }
+ }
+ function visit(world){
+  if(busy||!world?.guestEnabled)return;
+  closeForm();
+  selected={...world,visiting:true};
+  enterWorld=character=>online.visit(world,character);
+  openForm('visitor',world.name);
  }
  function unlock(world){
   if(busy)return;
@@ -210,7 +226,8 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    const card = element('article', `main-menu-world${index === 0 ? ' main-menu-world-latest' : ''}`); card.dataset.worldId = world.id;
    const badge = element('div', 'main-menu-world-icon'); badge.append(icon(world.shared?'lock':index === 0 ? 'house' : 'leaf'));
    const body = element('div', 'main-menu-world-body');
-   if (index === 0||online) body.append(element('span', 'main-menu-world-latest-label', online?(world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ'):'ПОСЛЕДНИЙ МИР'));
+   const access=world.pending?'ОЖИДАЕТ СИНХРОНИЗАЦИИ':world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ';
+   if (index === 0||online) body.append(element('span', 'main-menu-world-latest-label', online?access:'ПОСЛЕДНИЙ МИР'));
    const worldName = element('h3', '', world.name || 'Лесная поляна'); worldName.title = world.name || 'Лесная поляна';
    const details = element('p', 'main-menu-world-details', formatWorldDetails(world));
    const date = element('p', 'main-menu-world-date', `Сохранено ${savedDate(world.updatedAt)}`);
@@ -219,7 +236,16 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
    play.setAttribute('aria-label', `${index === 0 ? 'Продолжить' : 'Играть'}: ${world.name || 'Лесная поляна'}`);
    if(world.shared){play.querySelector('span').textContent='Войти';play.setAttribute('aria-label','Войти в мир '+world.name);}
    play.addEventListener('click', () => world.shared?unlock(world):run(() => onPlay(world.id)));
-   card.append(badge, body, play);
+   card.append(badge,body);
+   if(world.guestEnabled){
+    const choices=element('div','world-entry');
+    const guest=button('main-menu-world-play guest-play','Войти гостем','leaf');
+    guest.addEventListener('click',()=>visit(world));
+    play.className='main-menu-world-play main-menu-secondary';
+    play.querySelector('span').textContent='Владелец';
+    play.setAttribute('aria-label','Владелец — '+world.name);
+    choices.append(guest,play);card.append(choices);
+   }else card.append(play);
    if(online&&!world.shared){
     const share=button('local-share','Добавить копию в общий список','lock');
     share.addEventListener('click',()=>{
@@ -277,5 +303,5 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  function show() { menu.hidden = false; doc.body.classList.add('main-menu-open'); refresh(); }
  function hide() { menu.hidden = true; doc.body.classList.remove('main-menu-open'); closeForm(); }
  show();
- return { element: menu, show, hide, refresh, showError, setBusy, unlock, destroy() { fileRead++; editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
+ return { element: menu, show, hide, refresh, showError, setBusy, unlock, visit, destroy() { fileRead++; editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
 }
