@@ -1,6 +1,5 @@
-import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=ride2';
-import { checkedRuntime, checkedWorld } from './world-library.js?v=ride2';
-import { forestCard, forestWalk } from './forest-walk.js';
+import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js?v=admin1';
+import { checkedRuntime, checkedWorld } from './world-library.js?v=admin1';
 
 export const api='https://functions.yandexcloud.net/d4ege8gmc71f6clpe67v';
 export const mirror='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
@@ -31,7 +30,7 @@ async function send(path,data,timeoutMs) {
  } catch { throw offline(); }
  finally{clearTimeout(timer);}
  if(!data||response.status>=500||response.status===408)throw offline();
- const msg={404:'Владелец закрыл гостевой вход.',403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Скачай свою копию перед выходом.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
+ const msg={404:'Владелец закрыл гостевой вход.',403:'Неверный пароль мира. Попробуй ещё раз.',409:'Карта изменилась в другой игре. Вернись в меню и открой её заново.',429:'Слишком много попыток. Попробуй позже.',400:'Проверь название и размер карты.'};
  throw Object.assign(new Error(msg[response.status]||busy),{status:response.status});
 }
 
@@ -96,65 +95,31 @@ async function decompress(zipped){
 }
 async function pack(keys,world,revision){
  const payload=await keys.seal(world,'map/'+revision);
- if(payload.length>1500000)throw new Error('Большая карта. Скачай копию через дискету.');
+ if(payload.length>1500000)throw new Error('Мир слишком большой для сервера. Отмени последнее изменение.');
  return {id:keys.id,proof:keys.proof,payload,pieceCount:countPieces(world),tileCount:1+(world.expansions?.length||0)};
 }
-// If hosting is temporarily unreachable, keep the new map encrypted on the
-// device. Its stable ID also covers a lost response after a successful create.
-const draftPrefix='domik-pending-v1:';
-export function pendingWorlds(storage=localStorage){
- const list=[];
- for(let i=0;i<storage.length;i++){
-  const key=storage.key(i);
-  if(!key?.startsWith(draftPrefix))continue;
-  try{
-   const {info}=JSON.parse(storage.getItem(key));
-   if(info?.pending&&key===draftPrefix+info.id)list.push({...info,shared:true});
-  }catch{}
- }
- return list;
-}
-function saveDraft(storage,name,salt,packet,allowGuests){
- const {id,payload,pieceCount,tileCount}=packet;
- const info={id,name,salt,pieceCount,tileCount,allowGuests,pending:true,revision:0,updatedAt:new Date().toISOString()};
- try{storage.setItem(draftPrefix+id,JSON.stringify({info,payload}));}
- catch{throw new Error('Не удалось сохранить мир на устройстве. Проверь свободное место и повтори попытку.');}
- return info;
-}
-export async function createShared(name,password,source=createEmptyWorld(),storage=globalThis.localStorage,allowGuests=true){
+export async function createShared(name,password,allowGuests=true){
  if(password.length<8||!password.trim())throw new Error('В пароле должно быть хотя бы 8 символов.');
  const id=crypto.randomUUID(),salt=hex(random(32));
  const keys=await worldKeys({id,salt},password);
- const world=initializeForestTrail(checkedWorld(source));
+ const world=initializeForestTrail(createEmptyWorld());
  const packet=await pack(keys,world,1);
  let info;
  if(allowGuests)packet.snapshot=await guestSnapshot(world);
  try{info=await request('/create',{name,salt,...packet});}
  catch(error){
-  if(!error.offline||!storage)throw error;
-  info=saveDraft(storage,name,salt,packet,allowGuests);
+  if(!error.offline)throw error;
+  // Acknowledgement might have been lost. Check this exact ID, never replay creation.
+  try{
+   const found=(await fetchDirectory()).find(item=>item.id===id&&item.salt===salt);
+   if(found)return await openShared(found,password);
+  }catch{}
+  throw error;
  }
  return {info,keys,world};
 }
-export async function openShared(info,password,storage=globalThis.localStorage){
- if(info.bundled){
-  // The link can be selected before the online directory has arrived.
-  const current=(await fetchDirectory()).find(entry=>entry.id===info.id);
-  if(!current)throw new Error('Этого мира нет в списке.');
-  info=current;
- }
+export async function openShared(info,password){
  const keys=await worldKeys(info,password);
- if(info.pending){
-  const draft=JSON.parse(storage.getItem(draftPrefix+info.id));
-  if(!draft)throw new Error('Мир уже синхронизирован. Обнови список.');
-  let world;
-  try{world=await keys.unseal(draft.payload,'map/1');}
-  catch{throw new Error('Неверный пароль мира. Попробуй ещё раз.');}
-  return {info,keys,world:checkedWorld(world)};
- }
- return fetchRemote(info,keys);
-}
-async function fetchRemote(info,keys){
  const {payload,revision,guestEnabled}=await request('/open',{id:info.id,proof:keys.proof});
  const world=checkedWorld(await keys.unseal(payload,'map/'+revision));
  return {info:{...info,revision,guestEnabled},keys,world};
@@ -175,48 +140,35 @@ async function unpackView(snapshot){
 }
 function room(id,revision,proof){
  const token=hex(random(32));
- let join=true;
  return {
   async sync(player){
-   const result=await request('/sync',{id,token,proof,revision,player,join});
-   join=false;
+   const result=await request('/sync',{id,token,proof,revision,player});
    if(result.snapshot){
     result.world=await unpackView(result.snapshot);
     result.applied=()=>{revision=result.revision;};
    }else revision=result.revision;
    return result;
   },
-  leave(){return request('/sync',{id,token,leave:true}).catch(()=>{});}
+  leave(){return request('/sync',{id,token,proof,leave:true}).catch(()=>{});}
  };
 }
 export async function visitShared(info,character){
- const hasCopy=info.id===forestCard.id&&!!info.guestEnabled;
- let world,revision;
- try{
-  const view=await request('/visit',{id:info.id},hasCopy?8500:18000);
-  world=await unpackView(view.snapshot);
-  revision=view.revision;
- }catch(error){
-  // Only this public layout can cover a network outage. Respect server denials.
-  if(!hasCopy||!error.offline)throw error;
-  world=checkedWorld(forestWalk());
-  revision=0;
- }
+ const {snapshot,revision}=await request('/visit',{id:info.id});
+ const world=await unpackView(snapshot);
  const runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
- // Revision 0 forces an authoritative snapshot on the first successful sync.
- return Object.freeze({guest:true,guestEnabled:true,startedWithCopy:revision===0,room:room(info.id,revision),get:()=>({id:info.id,name:info.name,world,runtime})});
+ return Object.freeze({guest:true,guestEnabled:true,room:room(info.id,revision),get:()=>({id:info.id,name:info.name,world,runtime})});
 }
 
 // Keep each visitor's character, inventory and view on their own device, encrypted.
 // Serialize writes and reject stale edits instead of overwriting someone else's work.
-export async function sharedSession({info,keys,world},character,storage=localStorage){
+export async function sharedSession({info,keys,world},character,storage){
  const playerKey='domik-visitor-v1:'+info.id;
- const saved=storage.getItem(playerKey);
+ let saved=null,profileWarning=false;
+ try{storage??=globalThis.localStorage;saved=storage.getItem(playerKey);}catch{storage=null;}
  let runtime=saved?checkedRuntime(await keys.unseal(saved,'player')):{};
  if(character)runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
  let revision=info.revision, sent=JSON.stringify(world), savedPlayer=saved&&!character?JSON.stringify(runtime):null;
- let pending=null,working=null,conflict=null,guestEnabled=!!info.guestEnabled;
- let localOnly=!!info.pending,retryAt=0;
+ let pending=null,working=null,conflict=null,guestEnabled=!!info.guestEnabled,unconfirmed=null;
  const events=new EventTarget();
  function signal(message,error=false){
   events.dispatchEvent(new CustomEvent('status',{detail:{message,error}}));
@@ -226,45 +178,39 @@ export async function sharedSession({info,keys,world},character,storage=localSto
    const state=pending;pending=null;
    const player=JSON.stringify(state.runtime);
    if(savedPlayer!==player){
-    storage.setItem(playerKey,await keys.seal(state.runtime,'player'));
-    savedPlayer=player;
-   }
-   const text=JSON.stringify(state.world);
-   if(localOnly){
-    if(text!==sent)saveDraft(storage,info.name,info.salt,await pack(keys,state.world,1),info.allowGuests);
-    sent=text;
-    if(Date.now()<retryAt)continue;
-    retryAt=Date.now()+30000;
     try{
-     const packet=await pack(keys,state.world,1);
-     if(info.allowGuests)packet.snapshot=await guestSnapshot(state.world);
-     let remote;
-     try{remote=await request('/create',{name:info.name,salt:info.salt,...packet});}
-     catch(error){
-      if(error.status!==409)throw error;
-      const opened=await fetchRemote({...info,pending:false},keys);
-      if(opened.info.revision!==1&&JSON.stringify(opened.world)!==text)throw error;
-      remote=opened.info;sent=JSON.stringify(opened.world);
-     }
-     revision=remote.revision;guestEnabled=!!remote.guestEnabled;localOnly=false;
-     storage.removeItem(draftPrefix+info.id);
-     signal('Мир добавлен в общий список');
-    }catch(error){
-     if(!error.offline)throw error;
-     continue;
+     storage.setItem(playerKey,await keys.seal(state.runtime,'player'));
+     savedPlayer=player;
+    }catch{
+     if(!profileWarning)signal('Браузер не сохранил персонажа. Карта сохраняется на сервере.',true);
+     profileWarning=true;
     }
    }
-   if(sent===text)continue;
+   const text=JSON.stringify(state.world);
    if(conflict)throw conflict;
+   // A network interruption may occur after a successful conditional write.
+   // Match the encrypted bytes before accepting that revision and resuming.
+   if(unconfirmed){
+    const remote=await request('/open',{id:info.id,proof:keys.proof});
+    if(remote.revision===revision+1&&remote.payload===unconfirmed.payload){
+     revision=remote.revision;sent=unconfirmed.text;
+    }else if(remote.revision!==revision){
+     throw Object.assign(new Error('Мир изменился на другом устройстве. Открой его заново.'),{status:409});
+    }
+    unconfirmed=null;
+   }
+   if(sent===text)continue;
    const packet=await pack(keys,state.world,revision+1);
    if(guestEnabled)packet.snapshot=await guestSnapshot(state.world);
-   const result=await request('/save',{...packet,revision});
+   let result;
+   try{result=await request('/save',{...packet,revision});}
+   catch(error){if(error.offline)unconfirmed={text,payload:packet.payload};throw error;}
    revision=result.revision; sent=text;
   }
  }
  function flush(){
   if(!working){
-   working=drain().then(()=>signal(localOnly?'Сохранено на устройстве':'Сохранено'),err=>{
+   working=drain().then(()=>signal('Сохранено'),err=>{
     if(err.status===409)conflict=err;
     signal(err.message,true);throw err;
    }).finally(()=>{working=null;});
@@ -273,7 +219,6 @@ export async function sharedSession({info,keys,world},character,storage=localSto
  }
  async function setGuestAccess(enabled){
   while(working)await working;
-  if(localOnly)throw new Error('Гостевой вход станет доступен после синхронизации мира.');
   if(conflict)throw conflict;
   const change=async()=>{
    const snapshot=enabled?await guestSnapshot(JSON.parse(sent)):null;
@@ -283,7 +228,7 @@ export async function sharedSession({info,keys,world},character,storage=localSto
   working=change().finally(drain).finally(()=>{working=null;});
   return working;
  }
- return {events,flush,setGuestAccess,room:room(info.id,revision,keys.proof),get localOnly(){return localOnly;},get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
+ return {events,flush,setGuestAccess,room:room(info.id,revision,keys.proof),get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
   saveSession(id,map,values){
    if(id!==info.id)throw new Error('Другой мир.');
    pending={world:structuredClone(map),runtime:{...values}};

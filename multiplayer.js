@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=ride2';
+import {createAvatar} from './avatar.js?v=admin1';
 
 const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M15 4.8a3 3 0 0 1 0 5.8m2.6 3A5.5 5.5 0 0 1 21 19v1"/></svg>';
 const actions={wave:['Помахать','👋','машет тебе'],heart:['Улыбнуться','💚','улыбается тебе'],five:['Дать пять','✋','предлагает дать пять'],accept:['Ответить','🙌','даёт тебе пять!']};
@@ -122,6 +122,11 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   const peer=peers.get(id);if(!peer)return;
   scene.remove(peer.avatar.group);peer.label.remove();peers.delete(id);
   peer.avatar.group.traverse(mesh=>{
+   if(mesh.parent?.name==='parachute'){
+    mesh.geometry.dispose();
+    for(const material of [mesh.material].flat())material.dispose();
+    return;
+   }
    if(!mesh.isMesh)return;
    if(mesh.userData.ownedGeometry)mesh.geometry.dispose();
    if(mesh.userData.ownedMaterial)mesh.material.map?.dispose();
@@ -169,9 +174,14 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
  }
  async function poll(){
   if(stopped||inFlight)return;
-  if(!session.guestEnabled||session.localOnly){
-   if(enabled){room.leave();reset();}
-   schedule(900);return;
+  if(!session.guestEnabled){
+   if(enabled)reset();
+   // Closed rooms still count an authenticated owner, without sharing an avatar.
+   if(!session.guest){
+    inFlight=true;
+    try{await room.sync({x:0,z:0,building:true});}catch{}finally{inFlight=false;}
+   }
+   schedule(4800);return;
   }
   enabled=true;panel.hidden=false;
   inFlight=true;fast=false;
@@ -184,7 +194,7 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    if(session.guest&&result.world){applyMap(result.world);result.applied();}
    reconcile(result);
    riders?.(result.players,packet.ride,result.seat,result.parking);
-   const active=packet.ride?.speed||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.ride?.speed||p.moving||p.jumpHeight||p.gesture);
+   const active=packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);
    delay=document.hidden?1400:active?170:peers.size?400:1250;
   }catch(error){
    if(stopped)return;
@@ -207,7 +217,7 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
   if(stopped)return;
   stopped=true;clearTimeout(timer);clearTimeout(noticeTimer);
   window.removeEventListener('keydown',onKey,true);
-  if(enabled)room.leave();
+  if(enabled||!session.guest)room.leave();
   reset();panel.remove();
  }
  let wasMoving=false;
@@ -220,11 +230,11 @@ export function createMultiplayer({session,scene,camera,avatar,player,read,apply
    const d=distance(peer,p),k=d>5?1:1-Math.exp(-dt*12);
    peer.x+=(p.x-peer.x)*k;peer.z+=(p.z-peer.z)*k;
    peer.level+=(p.y-peer.level)*k;peer.height+=(p.jumpHeight-peer.height)*k;
-   const seated=p.ride&&seatPosition?.(p.ride.id,!Number.isFinite(p.ride.x));
+   const seated=p.ride&&!p.ride.auto&&seatPosition?.(p.ride.id,!Number.isFinite(p.ride.x));
    if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=seated.y;}
-   const walking=!seated&&(p.moving||d>.055);
+   const walking=!seated&&!p.canopy&&(p.moving||d>.055);
    if(walking)peer.bob+=dt*10;
-   model.update({...seated,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??p.facing,jumpHeight:peer.height,jumpVelocity:p.jumpVelocity},dt,walking,peer.level);
+   model.update({...seated,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??p.facing,jumpHeight:peer.height,jumpVelocity:p.jumpVelocity},dt,walking,peer.level);
    point.set(peer.x,peer.level+peer.height+(p.pose==='lie'?.65:p.pose==='sit'?1.32:1.85)*model.heightScale,peer.z).project(camera);
    peer.label.hidden=point.z>=1||point.z<=-1||Math.abs(point.x)>.99||Math.abs(point.y)>1;
    if(peer.label.hidden)continue;

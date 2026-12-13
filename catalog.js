@@ -1,5 +1,6 @@
 // Footprints are half-width / half-depth in a one-metre building cell.
 export const FURNITURE = [
+  {type:'charger',label:'Зарядная станция',category:'transport',footprint:[.47,.36],hint:'Остановись рядом на байке или багги для зарядки'},
   {type:'sofa',label:'Диван',category:'interior',footprint:[.44,.38],activity:'sit',seatHeight:.55,seatFront:.33},
   {type:'table',label:'Круглый стол',category:'interior',footprint:[.42,.42]},
   {type:'diningtable',label:'Обеденный стол',category:'interior',footprint:[.46,.34],hint:'Соседние секции соединяются в один стол'},

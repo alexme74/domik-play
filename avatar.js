@@ -7,12 +7,14 @@ import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
 import {addAvatarFace} from './avatar-face.js?v=grove1';
 
+import {makeCanopy} from './parachute.js?v=admin1';
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
 export function createAvatar({scene,appearance}){
  const {box,blob,cylinder}=createSmoothAvatarPrimitives();
  const avatar=new THREE.Group();avatar.name='player';scene.add(avatar);avatar.visible=false;
  const rig=new THREE.Group();rig.name='avatar-rig';avatar.add(rig);
+ let canopy,opening=0;
  const body=new THREE.Group();body.name='avatar-body';rig.add(body);
  const palette={top:[],bottom:[],shoes:[],hat:[],accent:[]};
  // Cached helper materials belong to the world. Clothing needs its own materials.
@@ -286,6 +288,14 @@ export function createAvatar({scene,appearance}){
   avatar.rotation.x=riding?player.seatPitch||0:0;
   avatar.rotation.z=riding?-(player.seatBank||0):0;
   ring.position.y=.025-jumpHeight;
+  const gliding=!!player.canopy;
+  ring.visible=!pose&&!gliding;
+  if(gliding&&!canopy){canopy=makeCanopy(THREE);avatar.add(canopy);}
+  if(canopy){
+   opening=gliding?Math.min(1,opening+dt*2.5):0;
+   canopy.visible=gliding;canopy.position.y=heightScale*1.03;
+   canopy.scale.set(opening,Math.sqrt(opening),opening);
+  }
   const target=player.facing??player.yaw??0,delta=Math.atan2(Math.sin(target-avatar.rotation.y),Math.cos(target-avatar.rotation.y));avatar.rotation.y=pose?target:avatar.rotation.y+delta*Math.min(1,dt*13);
   face.animate(dt);
   const swing=moving&&!pose?Math.sin(player.bob)*(.59+.04*youth-.095*seniority):0;
@@ -332,7 +342,11 @@ export function createAvatar({scene,appearance}){
    else if(landingTime&&!pose){const soften=Math.sin(landingTime/.18*Math.PI);legs[i].leg.rotation.x+=.16*soften;legs[i].knee.rotation.x-=.32*soften;}
   }
   if(landingTime&&!pose)rig.position.y-=Math.sin(landingTime/.18*Math.PI)*.035;
-  if(heldItem&&pose!=='lie'&&!riding){arms[1].arm.rotation.x=.48;arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding;
+  if(gliding)for(let i=0;i<2;i++){
+   arms[i].arm.rotation.set(.15,0,(i===0?-1:1)*2.65);arms[i].elbow.rotation.x=.48;
+   legs[i].leg.rotation.x=.46+i*.12;legs[i].knee.rotation.x=-.71;
+  }
+  if(heldItem&&pose!=='lie'&&!riding&&!gliding){arms[1].arm.rotation.x=.48;arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding&&!gliding;
   if(gesture&&pose!=='lie'){
    const t=gesture.elapsed,fade=Math.min(1,t/.18,(gesture.duration-t)/.22),weight=THREE.MathUtils.smoothstep(fade,0,1);
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);

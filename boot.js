@@ -1,34 +1,22 @@
-import { createWorldLibrary } from './world-library.js?v=ride2';
-import { createMainMenu } from './main-menu.js?v=ride2';
-import { createCharacterEditor } from './character-editor.js?v=ride2';
-import { mirror,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js?v=ride2';
-import { forestCard,startingDirectory } from './forest-walk.js';
+import { createMainMenu } from './main-menu.js?v=admin1';
+import { createCharacterEditor } from './character-editor.js?v=admin1';
+import { mirror,listShared, createShared, openShared, sharedSession, visitShared } from './shared-worlds.js?v=admin1';
+import {forestCard} from './forest-walk.js?v=admin1';
 
-let library, startupError=null, launching=false, directory=startingDirectory();
-try {
- library=createWorldLibrary();
- library.migrateLegacy();
-} catch(error) { startupError=error; }
-
-const cacheKey='domik-directory-v1';
-try{
- const saved=JSON.parse(localStorage.getItem(cacheKey));
- directory=startingDirectory(saved);
-}catch{}
+let launching=false,directory=[],loaded=false;
 let fetching,reconnectTimer;
 function reload(){
  if(fetching)return fetching;
  clearTimeout(reconnectTimer);
  fetching=listShared().then(worlds=>{
   directory=worlds;
-  try{localStorage.setItem(cacheKey,JSON.stringify(worlds));}catch{}
+  loaded=true;
   menu.setConnection('');
   menu.refresh();
   openTarget();
  }).catch(error=>{
   if(!error.offline){menu.showError(error.message);return;}
-  const copy=directory.some(w=>w.id===forestCard.id&&w.guestEnabled);
-  const message=copy?'Нет связи с сервером. Гостям доступна копия «Лесной поляны» на 353 детали.':'Восстанавливаем связь с сервером миров…';
+  const message='Нет связи с сервером миров. Повторяем подключение…';
   menu.setConnection(message,location.origin===mirror?null:mirror+'/play/'+inviteQuery);
   if(!launching)reconnectTimer=setTimeout(reload,8000);
  }).finally(()=>{fetching=null;});
@@ -43,32 +31,21 @@ async function enter(unlocked,character){
 }
 const menu=createMainMenu({
  createEditor:createCharacterEditor,
- getWorlds(){
-  const warnings=[];
-  let local=[],pending=[];
-  try{local=library?.list({onError:error=>warnings.push(error.message)})||[];pending=pendingWorlds();}
-  catch{warnings.push('Браузер ограничил доступ к сохранениям на устройстве.');}
-  if(warnings.length)queueMicrotask(()=>menu.showError(warnings[0]));
-  return [...pending,...directory.filter(world=>!pending.some(d=>d.id===world.id)),...local];
- },
- onPlay:id=>launch(id,library),
+ getWorlds:()=>loaded?directory.map(w=>({...w,featured:w.id===forestCard.id})):null,
  online:{
   reload,
-  local:id=>library.get(id),
   async visit(info,character){
    const current=directory.find(w=>w.id===info.id);
    if(!current?.guestEnabled)throw new Error('Владелец закрыл гостевой вход.');
    await launch(info.id,await visitShared(current,character));
   },
   async unlock(info,password){
-   try{return await enter(await openShared(directory.find(w=>w.id===info.id)||info,password));}
-   catch(error){
-    if(error.offline&&info.id===forestCard.id)throw new Error('Для входа владельца нужна связь с сервером. Пока можно войти гостем.');
-    throw error;
-   }
+   return enter(await openShared(directory.find(w=>w.id===info.id)||info,password));
   },
-  async create(name,password,world,character,allowGuests){
-   const unlocked=await createShared(name,password,world,localStorage,allowGuests);
+  async create(name,password,character,allowGuests){
+   const unlocked=await createShared(name,password,allowGuests);
+   loaded=true;
+   directory=directory.filter(w=>w.id!==unlocked.info.id);
    directory.push({...unlocked.info,shared:true});
    menu.refresh();
    await enter(unlocked,character||{outfit:'mint-hoodie'});
@@ -79,12 +56,12 @@ const menu=createMainMenu({
 // Browsers remember failed imports by URL until the document is reloaded.
 // Retry just the module, never the creation, authentication or save request.
 async function loadScene(){
- try{return await import('./app.js?v=ride2');}
+ try{return await import('./app.js?v=admin1');}
  catch(error){
   if(!(error instanceof TypeError))throw error;
   menu.setBusy(true,'Повторяем загрузку игры…');
   await new Promise(done=>setTimeout(done,600));
-  try{return await import('./app.js?v=ride2&retry='+Date.now());}
+  try{return await import('./app.js?v=admin1&retry='+Date.now());}
   catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
  }
 }
@@ -110,7 +87,6 @@ const target=visit||url.searchParams.get('world');
 const inviteQuery=target?'?'+(visit?'visit':'world')+'='+encodeURIComponent(target):'';
 if(target){url.searchParams.delete('visit');url.searchParams.delete('world');history.replaceState(null,'',url);}
 document.getElementById('loading-home')?.remove();
-if(startupError)menu.showError(startupError.message||'Не удалось открыть сохранённые миры.');
 let targetPending=!!target;
 function openTarget(){
  if(!targetPending||launching)return;
@@ -122,8 +98,7 @@ function openTarget(){
  else if(world)menu.unlock(world);
  else menu.showError('Этого мира нет в списке.');
 }
-// Direct links to this public world must also work on the first visit.
-if((target==='forest'||target===forestCard.id)&&(!visit||directory.some(w=>w.id===forestCard.id&&w.guestEnabled)))openTarget();
+// Resolve invitations only after the server confirms the room and guest policy.
 reload();
 addEventListener('online',()=>{if(!launching)reload();});
 setInterval(()=>{

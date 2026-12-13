@@ -76,7 +76,6 @@ body.main-menu-open{background:var(--sky)}
 #main-menu .main-menu-world-play svg,#main-menu .main-menu-actions svg{width:21px;height:21px;stroke-width:2.6}
 #main-menu .main-menu-world-play.guest-play svg{fill:white;stroke:white;width:17px}
 #main-menu #new-world svg{width:25px;height:25px;stroke-width:3}
-#main-menu #import-world{min-height:46px}
 #main-menu :is(.main-menu-primary,.main-menu-secondary,.main-menu-world-play):hover,.dialog .primary-button:hover{filter:brightness(1.045);transform:translateY(-2px)}
 #main-menu :is(.main-menu-primary,.main-menu-secondary,.main-menu-world-play):active,.dialog .primary-button:active{transform:translateY(3px);filter:brightness(.97)}
 #main-menu .main-menu-form-cancel{border-radius:16px;background:#f8edcc;color:#80533c;font-weight:900;font-size:14px;min-height:41px;padding:9px 11px}
@@ -89,7 +88,6 @@ body.main-menu-open{background:var(--sky)}
 #main-menu .directory-status{font-size:13px;margin:12px 0 0}
 #main-menu:not(.editing-character) :is(.main-menu-error,.main-menu-status){position:fixed;z-index:4;bottom:calc(14px + var(--safe-b));left:50%;transform:translateX(-50%);width:max-content;max-width:min(92vw,530px);font-size:15px;padding:13px 18px;background:#263e47;color:white;box-shadow:0 6px 20px #1c45434d;border-radius:18px}
 #main-menu [hidden]{display:none!important}
-#main-menu .local-share{min-height:40px;font-size:15px}
 @media(max-width:1000px){#main-menu{--board-w:390px;--gutter:3vw}}
 @media(max-height:550px) and (orientation:landscape){
  #main-menu{--board-w:clamp(323px,45vw,400px);--gutter:2vw}
@@ -100,7 +98,7 @@ body.main-menu-open{background:var(--sky)}
  #main-menu .main-menu-world-icon{width:60px;height:60px}
  #main-menu .main-menu-world-list{max-height:166px}
  #main-menu .main-menu-world-date{display:none}
- #main-menu .main-menu-actions{grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+ #main-menu .main-menu-actions{grid-template-columns:1fr;gap:9px;margin-top:14px}
  #main-menu .main-menu-actions button,#main-menu .main-menu-world-play{font-size:14px;min-height:43px;padding:8px 5px}
  #main-menu .main-menu-actions svg,#main-menu #new-world svg{width:16px;height:16px}
 }
@@ -126,7 +124,7 @@ body.main-menu-open{background:var(--sky)}
  #main-menu .main-menu-world{padding:10px;grid-template-columns:58px 1fr;gap:9px}
  #main-menu .main-menu-world-icon{width:56px;height:56px}
  #main-menu .main-menu-world-date{display:none}
- #main-menu .main-menu-actions{grid-template-columns:.94fr 1.06fr;gap:8px;margin-top:14px}
+ #main-menu .main-menu-actions{grid-template-columns:1fr;gap:8px;margin-top:14px}
  #main-menu .main-menu-actions button,#main-menu .main-menu-world-play{font-size:14px;padding:8px 4px;min-height:45px;gap:5px}
  #main-menu .main-menu-actions svg,#main-menu #new-world svg{width:17px;height:17px}
 }

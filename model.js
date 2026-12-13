@@ -1,8 +1,9 @@
 /** Pure building and collision rules. Buildings use metre cells; trails use free coordinates. */
-import {fieldClear,hangarWalls,onField} from './airfield.js?v=ride2';
+import {isInPond} from './pond.js';
+import {fieldClear,hangarWalls,onField} from './airfield.js?v=admin1';
 import {validCoating} from './wall-coverings.js?v=ride2';
-import { VEHICLES, isVehicle, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=ride2';
-import { FURNITURE } from './catalog.js?v=ride2';
+import { VEHICLES, isVehicle, isBuggy, carFields, countBuggies, MAX_BUGGIES, vehicle, fits } from './buggy.js?v=admin1';
+import { FURNITURE } from './catalog.js?v=admin1';
 import { NATURE } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { normalizeExpansions, expandWorld, removeExpansion, isWorldCell, isWorldPoint, isWorldEdge, isExpansionNatureId, tileOrigin, getWorldTiles, TILE_SIZE, MAX_EXPANSIONS } from './map-expansion.js?v=ride2';
@@ -252,7 +253,7 @@ export function validateState(raw) {
   const furniture = new Map(), cars=new Set();
   let buggies=0;
   for (const p of raw.furniture) {
-    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || (!isVehicle(p.type) && !hasFloor(state, p.x, p.z))) continue;
+    if (!p || !validCell(state, p.x, p.z) || !FURNITURE_TYPES.has(p.type) || (!isVehicle(p.type) && p.type!=='charger' && !hasFloor(state, p.x, p.z))) continue;
     const item = furnitureItem(p);
     if(isVehicle(item.type)){
       if((isBuggy(item.type)&&++buggies>MAX_BUGGIES)||cars.has(item.carId)||furniture.has(furnitureKey(item)))continue;
@@ -292,10 +293,12 @@ export function validateState(raw) {
     }
     state.nature = [...nature.values()];
   }
+  if(raw.trackPower===true)state.trackPower=true;
   if(Object.hasOwn(raw,'airfield')){
     const air=raw.airfield;
     if(air!==null&&!fieldClear(state,air,true))return null;
     state.airfield=air&&{type:'airfield',x:air.x,z:air.z,rotation:air.rotation};
+    if(raw.forestAirfieldV2===true)state.forestAirfieldV2=true;
   }
   if (Array.isArray(raw.removedNature)) state.removedNature = [...new Set(raw.removedNature.filter(id => validNatureId(state, id)))];
   return state;
@@ -387,7 +390,9 @@ export function applyPiece(state, piece) {
   }
   if (FURNITURE_TYPES.has(type)) {
     if (!validCell(state, x, z))return state;
-    if(isVehicle(type)){
+    if(type==='charger'){
+      if(onField(state.airfield,x+.5,z+.5,.5)||!canWalk(state,x+.5,z+.5,.49)||isInPond(x+.5,z+.5,.55)||state.furniture.some(f=>f.x===x&&f.z===z))return state;
+    }else if(isVehicle(type)){
       if((isBuggy(type)&&countBuggies(state)>=MAX_BUGGIES)||state.furniture.some(f=>f.carId===carFields(piece).carId))return state;
       if(!fits(vehicle(piece),(a,b,r)=>canWalk(state,a,b,r)))return state;
     }else if(!hasFloor(state,x,z)||state.furniture.some(f=>isVehicle(f.type)&&f.x===x&&f.z===z))return state;

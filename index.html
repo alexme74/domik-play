@@ -7,17 +7,17 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#b5cebc">
   <title>Домик — место, которое ты создаёшь</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=admin1">
   <link rel="stylesheet" href="main-menu.css?v=forest2">
-  <link rel="stylesheet" href="character-editor.css?v=hood1">
+  <link rel="stylesheet" href="character-editor.css?v=admin1">
   <link rel="stylesheet" href="fishing.css">
   <link rel="stylesheet" href="compact-hud.css">
   <link rel="stylesheet" href="multiplayer.css">
   <link rel="stylesheet" href="nunito.css">
   <link rel="stylesheet" href="meadow.css?v=hood1">
-  <link rel="stylesheet" href="menu-details.css?v=ride2">
-  <link rel="stylesheet" href="storybook.css?v=ride2">
-  <link rel="stylesheet" href="transport.css?v=ride2">
+  <link rel="stylesheet" href="menu-details.css?v=admin1">
+  <link rel="stylesheet" href="storybook.css?v=admin1">
+  <link rel="stylesheet" href="transport.css?v=admin1">
   <link rel="stylesheet" href="playroom.css?v=hood1">
 </head>
 <body data-mode="build" class="main-menu-open">
@@ -107,7 +107,7 @@
       <button id="roof-toggle" class="icon-button" type="button" title="Показать или спрятать крышу" aria-label="Показать или спрятать крышу" aria-pressed="true"><svg><use href="#i-roof"/></svg></button>
     </aside>
 
-    <div class="project-card glass-panel"><div class="project-icon"><svg><use href="#i-leaf"/></svg></div><div><strong>Лесная поляна</strong><p><span id="piece-count">0 деталей</span><span class="dot-separator">·</span><span id="world-size">64 × 64 м</span></p></div><span class="project-dot" title="Автосохранение включено"></span></div>
+    <div class="project-card glass-panel"><div class="project-icon"><svg><use href="#i-leaf"/></svg></div><div><strong id="active-world-name"></strong><p><span id="piece-count">0 деталей</span><span class="dot-separator">·</span><span id="world-size">64 × 64 м</span></p></div><span class="project-dot" title="Автосохранение включено"></span></div>
     <div class="bottom-hint"><span class="hint-dot"></span><span id="hint">Выбери деталь и нажми на участок</span><kbd class="build-shortcut">R</kbd><span class="build-shortcut hint-small">повернуть</span></div>
     <div class="view-controls glass-panel" aria-label="Управление камерой"><button id="expand-map" type="button" class="icon-button" aria-label="Участки карты" title="Участки карты" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18 3 21V5l6-2 6 2 6-2v7M9 3v14M15 5v5M17 13v8M13 17h8"/></svg></button><button id="map-toggle" class="view-label" type="button" title="Посмотреть на всю лесную карту"><svg aria-hidden="true"><use href="#i-focus"/></svg><span>Вся карта</span></button><button id="home-view" class="view-label" type="button" title="Вернуть камеру к поляне"><svg aria-hidden="true"><use href="#i-house"/></svg><span>К поляне</span></button><span class="control-divider"></span><button id="pan-mode" class="icon-button" type="button" title="Перемещать камеру" aria-label="Перемещать камеру" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18m-9-9-3 3m3-3 3 3m-3 15-3-3m3 3 3-3M3 12l3-3m-3 3 3 3m15-3-3-3m3 3-3 3"/></svg></button><button id="rotate-view" class="icon-button" type="button" title="Повернуть камеру" aria-label="Повернуть камеру"><svg><use href="#i-rotate"/></svg></button><span class="control-divider"></span><button id="zoom-out" class="icon-button" type="button" title="Отдалить" aria-label="Отдалить"><svg><use href="#i-minus"/></svg></button><button id="reset-view" class="icon-button" type="button" title="Приблизить к поляне" aria-label="Приблизить к поляне"><svg><use href="#i-focus"/></svg></button><button id="zoom-in" class="icon-button" type="button" title="Приблизить" aria-label="Приблизить"><svg><use href="#i-plus"/></svg></button></div>
 
@@ -135,7 +135,7 @@
     <span>Загружаем миры…</span>
     <a href="" style="color:inherit">Обновить страницу</a>
   </div>
-  <script type="module" src="boot.js?v=ride2"></script>
+  <script type="module" src="boot.js?v=admin1"></script>
 </body>
 </html>
 

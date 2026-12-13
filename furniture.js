@@ -1,9 +1,9 @@
-import {isBike,isPlane} from './buggy.js?v=ride2';
-import {motorModel} from './motors.js?v=ride2';
-import {buildField} from './airfield.js?v=ride2';
-import {isBuggy} from './buggy.js?v=ride2';
-import {buildBuggy} from './buggy-visual.js?v=ride2';
-import { FURNITURE_BY_TYPE } from './catalog.js?v=ride2';
+import {isBike,isPlane} from './buggy.js?v=admin1';
+import {motorModel} from './motors.js?v=admin1';
+import {buildField} from './airfield.js?v=admin1';
+import {isBuggy} from './buggy.js?v=admin1';
+import {buildBuggy} from './buggy-visual.js?v=admin1';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=admin1';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js';
 import {roundedBox} from './avatar-geometry.js?v=grove1';
@@ -42,6 +42,7 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
   }
 }
 
+import {chargingPost} from './electric.js?v=admin1';
 export function addFurnitureVisual(item, ctx) {
   if(item.type==='airfield')return buildField(item,ctx);
   const {THREE,parent,blob,cylinder} = ctx;
@@ -61,6 +62,7 @@ export function addFurnitureVisual(item, ctx) {
   g.rotation.y = (item.rotation || 0) * Math.PI / 180;
   g.userData = {kind:'furniture',piece:item,toggleParts:[],waterParts:[],powerParts:[],offParts:[],openDoors:[]};
   parent.add(g);
+  if(item.type==='charger')return chargingPost(g,{...ctx,box});
   if(isBike(item.type)||isPlane(item.type))return motorModel(g,item,{...ctx,box});
   if(isBuggy(item.type))return buildBuggy(g,item,{...ctx,box});
   const cream='#f5ecda', oak='#c79b68', walnut='#775d48', ink='#263c3d', metal='#aebfc1', white='#f2f4e9';

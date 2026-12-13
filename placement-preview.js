@@ -1,9 +1,9 @@
-import {isVehicle,VEHICLES} from './buggy.js?v=ride2';
-import { applyPiece } from './model.js?v=ride2';
+import {isVehicle,VEHICLES} from './buggy.js?v=admin1';
+import { applyPiece } from './model.js?v=admin1';
 import { NATURE_BY_TYPE } from './nature.js';
 import { getDiningLayout, getDiningNeighbors } from './dining-table.js';
 import { PATH_BY_TYPE } from './paths.js';
-import { FURNITURE_BY_TYPE } from './catalog.js?v=ride2';
+import { FURNITURE_BY_TYPE } from './catalog.js?v=admin1';
 
 // Resolve the same piece (including an appliance's power state) that a click installs.
 export function resolvePreview(state, action) {

@@ -1,14 +1,10 @@
 import {wordmark,mapStamp} from './story-art.js';
-import { MAX_BACKUP_BYTES, parseWorldBackup } from './world-backup.js?v=ride2';
-import { countPieces } from './model.js?v=ride2';
 
 const ICONS = {
  key: '<circle cx="8" cy="15" r="5"/><path d="m12 11 8-8m-4 4 3 3m-1-5 3 3"/>',
- lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
  refresh: '<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>',
  play: '<path d="m9 5 11 7-11 7Z"/>',
  plus: '<path d="M12 5v14M5 12h14"/>',
- upload: '<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
  leaf: '<path d="M19 3C8 2 3 6 5 13c2 6 12 5 14-10ZM4 21 15 9"/>',
  check: '<path d="m5 12 4 4L19 6"/>',
  close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -35,7 +31,7 @@ function savedDate(value) {
 }
 
 // The menu uses saved-world metadata; the game itself starts only after a choice.
-export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCreate, onImport, createEditor, online }) {
+export function createMainMenu({ parent = document.body, getWorlds, createEditor, online }) {
  const doc = parent.ownerDocument;
  const element = (tag, className, text) => {
   const node = doc.createElement(tag);
@@ -62,8 +58,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  const title = element('h1','main-menu-title');title.id='main-menu-title';title.setAttribute('aria-label','Домик');title.innerHTML=wordmark;
  const actionArea = element('div', 'main-menu-actions');
  const newButton = button('main-menu-primary', 'Новая игра', 'plus'); newButton.id = 'new-world';
- const importButton = button('main-menu-secondary', 'Загрузить карту', 'upload'); importButton.id = 'import-world';
- actionArea.append(newButton, importButton);
+ actionArea.append(newButton);
 
  const form = element('form', 'main-menu-form'); form.hidden = true; form.id = 'main-menu-world-form';
  const formHeading = element('div', 'main-menu-form-heading');
@@ -79,7 +74,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  const password=element('input','main-menu-name');
  const visitInstead=button('visit-instead main-menu-secondary','Войти гостем без пароля','leaf');
  visitInstead.hidden=true;visitInstead.onclick=()=>visit(selected);
- if(online)form.append(visitInstead);
+ form.append(visitInstead);
  const passLabel=element('label','main-menu-label','Пароль мира');passLabel.htmlFor='world-password';
  password.type='password';password.id='world-password';password.required=true;password.maxLength=128;
  const passNote=element('div','access-note');
@@ -88,36 +83,32 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  invite.append(allowGuests,element('span','','Пускать гостей без пароля'));
  passNote.append(invite,element('span','','Название видят все. Строить можно по паролю с любого устройства.'));
  const identity=element('div','world-identity');
- if(online){
+ {
   nameInput.placeholder='Придумай название';
   credentials.append(passLabel,password);const fields=element('div');fields.append(fieldLabel,nameInput);
   identity.append(fields,credentials,passNote);form.insertBefore(identity,formInfo);
  }
- const file = element('input'); file.type = 'file'; file.accept = '.json,application/json'; file.id = 'main-menu-import-file'; file.hidden = true; file.setAttribute('aria-label', 'Выбрать сохранённую карту');
  const error = element('p', 'main-menu-error'); error.id = 'main-menu-error'; error.setAttribute('role', 'alert'); error.hidden = true;
  const status = element('p', 'main-menu-status'); status.setAttribute('role', 'status'); status.hidden = true;
- intro.append(title, form, file, error, status);
+ intro.append(title, form, error, status);
 
  const savedSection = element('section', 'main-menu-saved'); savedSection.setAttribute('aria-labelledby', 'saved-worlds-title');
  const savedHeading = element('div', 'main-menu-saved-heading');
- const savedHeadingText = element('div'); savedHeadingText.append(element('span', 'main-menu-eyebrow', 'ПРОДОЛЖИ СВОЮ ИСТОРИЮ'));
- const savedTitle = element('h2', '', 'Мои миры'); savedTitle.id = 'saved-worlds-title'; savedHeadingText.append(savedTitle);
+ const savedHeadingText = element('div'); savedHeadingText.append(element('span', 'main-menu-eyebrow', 'ОБЩАЯ БИБЛИОТЕКА'));
+ const savedTitle = element('h2', '', 'Миры игроков'); savedTitle.id = 'saved-worlds-title'; savedHeadingText.append(savedTitle);
  const worldCount = element('span', 'main-menu-world-count');
- if(online){
-  savedHeadingText.querySelector('span').textContent='ОБЩАЯ БИБЛИОТЕКА';
-  savedTitle.textContent='Миры игроков';
+ {
   const reload=button('world-refresh','','refresh');reload.setAttribute('aria-label','Обновить список миров');
   reload.addEventListener('click',()=>run(online.reload));
   savedHeading.append(reload);
  }
  savedHeading.append(savedHeadingText, worldCount);
  const list = element('div', 'main-menu-world-list'); list.id = 'saved-worlds';
- const saveNote = element('p', 'main-menu-save-note'); saveNote.append(icon('check'), element('span', '', 'Миры сохраняются автоматически и при выходе в меню — в этом браузере.'));
- if(online)saveNote.querySelector('span').textContent='Строй свой дом или загляни в гости!';
+ const saveNote = element('p', 'main-menu-save-note'); saveNote.append(icon('check'), element('span', '', 'Миры сохраняются на сервере автоматически.'));
  savedSection.append(savedHeading, list, actionArea, saveNote);
  const connectivity=element('p','directory-status');
  connectivity.setAttribute('role','status');connectivity.hidden=true;
- if(online)savedSection.insertBefore(connectivity,actionArea);
+ savedSection.insertBefore(connectivity,actionArea);
  function setConnection(message,alternate){
   connectivity.hidden=!message;
   connectivity.textContent=message||'';
@@ -129,7 +120,7 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  layout.append(intro, savedSection);
  menu.append(layout); parent.append(menu);
 
- let busy = false, formMode = 'create', pendingBackup = null, fileRead = 0, lastRefreshError = null, editor = null;
+ let busy = false, formMode = 'create', lastRefreshError = null, editor = null;
  let selected=null, enterWorld=null;
  function clearError() { error.textContent = ''; error.hidden = true; }
  function showError(message) { error.textContent = message || 'Не удалось открыть мир. Попробуй ещё раз.'; error.hidden = false; }
@@ -146,18 +137,18 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   finally { setBusy(false); }
  }
  function closeForm() {
-  menu.classList.remove('choosing');fileRead++; pendingBackup = null; form.hidden = true; actionArea.hidden = false; clearError();
+  menu.classList.remove('choosing');form.hidden = true; actionArea.hidden = false; clearError();
   editor?.destroy(); editor = null; menu.classList.remove('editing-character');
   visitInstead.hidden=true;selected=null;enterWorld=null;password.value='';menu.classList.remove('unlocking');
   nameInput.setCustomValidity('');
  }
  function openForm(mode, name, details) {
   menu.classList.add('choosing');menu.scrollTop=0;formMode = mode; form.hidden = false; actionArea.hidden = true;
-  formTitle.textContent = mode === 'import' ? 'Карта готова' : mode==='unlock'?name:mode==='visitor'?'Твой персонаж':'Новый мир';
+  formTitle.textContent = mode==='unlock'?name:mode==='visitor'?'Твой персонаж':'Новый мир';
   formInfo.textContent = details || 'Новая лесная поляна для твоих идей. Остальные миры сохранятся.';
-  submit.querySelector('span').textContent = mode === 'import' ? 'Добавить и играть' : mode==='unlock'?'Войти в мир':mode==='visitor'?'Начать игру':'Создать и играть';
+  submit.querySelector('span').textContent = mode==='unlock'?'Войти в мир':mode==='visitor'?'Начать игру':'Создать и играть';
   nameInput.value = name; clearError();
-  if(online){
+  {
    menu.classList.remove('unlocking');
    identity.hidden=mode==='visitor';
    identity.firstElementChild.hidden=mode==='unlock';
@@ -200,7 +191,16 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  }
  function refresh() {
   let worlds;
-  try { worlds = [...(getWorlds() || [])].sort((a, b) => Number(!!b.shared)-Number(!!a.shared)||new Date(b.updatedAt) - new Date(a.updatedAt)); }
+  try {
+   const current=getWorlds();
+   if(current===null){
+    worldCount.hidden=true;
+    const loading=element('div','main-menu-empty');
+    loading.append(icon('leaf'),element('p','','Загружаем миры с сервера…'));
+    list.replaceChildren(loading);return;
+   }
+   worlds=[...current].sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)||new Date(b.updatedAt)-new Date(a.updatedAt));
+  }
   catch (err) {
    lastRefreshError = err?.message || 'Не удалось прочитать сохранённые миры. Попробуй обновить список.';
    showError(lastRefreshError); worldCount.hidden = true;
@@ -215,22 +215,21 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   lastRefreshError = null; worldCount.hidden = false;
   worldCount.textContent = worlds.length.toLocaleString('ru-RU'); list.replaceChildren();
   if (!worlds.length) {
-   const empty = element('div', 'main-menu-empty'); empty.append(icon('leaf'), element('h3', '', 'Твоя история начинается здесь'), element('p', '', 'Создай первый мир или загрузи карту, которую сохранил раньше.')); list.append(empty); return;
+   const empty = element('div', 'main-menu-empty'); empty.append(icon('leaf'), element('h3', '', 'Твоя история начинается здесь'), element('p', '', 'Создай первый мир и пригласи друзей.')); list.append(empty); return;
   }
   worlds.forEach((world, index) => {
    const card = element('article', `main-menu-world${index === 0 ? ' main-menu-world-latest' : ''}`); card.dataset.worldId = world.id;
    const badge = element('div', 'main-menu-world-icon');badge.innerHTML=mapStamp;
    const body = element('div', 'main-menu-world-body');
-   const access=world.pending?'ОЖИДАЕТ СИНХРОНИЗАЦИИ':world.bundled?'ЕСТЬ КОПИЯ ДЛЯ ПРОГУЛКИ':world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':world.shared?'ВХОД ПО ПАРОЛЮ':'ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ';
-   if (index === 0||online) body.append(element('span', 'main-menu-world-latest-label', online?access:'ПОСЛЕДНИЙ МИР'));
+   const access=world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':'ВХОД ПО ПАРОЛЮ';
+   body.append(element('span','main-menu-world-latest-label',access));
    const worldName = element('h3', '', world.name || 'Лесная поляна'); worldName.title = world.name || 'Лесная поляна';
    const details = element('p', 'main-menu-world-details', formatWorldDetails(world));
    const date = element('p', 'main-menu-world-date', `Сохранено ${savedDate(world.updatedAt)}`);
    body.append(worldName, details, date);
-   const play = button(index === 0 ? 'main-menu-world-play main-menu-primary' : 'main-menu-world-play main-menu-secondary', index === 0 ? 'Продолжить' : 'Играть', 'play');
-   play.setAttribute('aria-label', `${index === 0 ? 'Продолжить' : 'Играть'}: ${world.name || 'Лесная поляна'}`);
-   if(world.shared){play.querySelector('span').textContent='Войти';play.setAttribute('aria-label','Войти в мир '+world.name);}
-   play.addEventListener('click', () => world.shared?unlock(world):run(() => onPlay(world.id)));
+   const play=button('main-menu-world-play '+(index===0?'main-menu-primary':'main-menu-secondary'),'Войти','play');
+   play.setAttribute('aria-label','Войти в мир '+world.name);
+   play.addEventListener('click',()=>unlock(world));
    card.append(badge,body);
    if(world.guestEnabled){
     const choices=element('div','world-entry');
@@ -241,42 +240,13 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
     play.setAttribute('aria-label','Владелец — '+world.name);
     choices.append(guest,play);card.append(choices);
    }else card.append(play);
-   if(online&&!world.shared){
-    const share=button('local-share','Добавить копию в общий список','lock');
-    share.addEventListener('click',()=>{
-     try{
-      closeForm();
-      pendingBackup=online.local(world.id);
-      openForm('import',world.name,formatWorldDetails(world)+'. Исходная карта останется на устройстве.');
-     }catch(err){showError(err.message);}
-    });
-    card.append(share);
-   }
    list.append(card);
   });
   if (busy) setBusy(true);
  }
 
- newButton.addEventListener('click', () => { pendingBackup = null; openForm('create', 'Лесная поляна'); });
+ newButton.addEventListener('click', () => { openForm('create', 'Лесная поляна'); });
  cancel.addEventListener('click', () => { closeForm(); newButton.focus(); });
- importButton.addEventListener('click', () => { clearError(); file.value = ''; file.click(); });
- file.addEventListener('change', async () => {
-  const request = ++fileRead, selected = file.files?.[0];
-  pendingBackup = null; clearError();
-  if (!selected) return;
-  setBusy(true, 'Читаем сохранённую карту…');
-  try {
-   if (selected.size > MAX_BACKUP_BYTES) throw new Error('Файл карты слишком большой. Максимум — 32 МБ.');
-   const backup = parseWorldBackup(await selected.text());
-   if (request !== fileRead) return;
-   pendingBackup = backup;
-   const pieceCount = countPieces(backup.world);
-   const importedName = selected.name.replace(/\.json$/i, '').replace(/^domik-map-.*$/i, 'Моя сохранённая карта').trim().slice(0, 60) || 'Моя сохранённая карта';
-   setBusy(false);
-   openForm('import', importedName, `${formatWorldDetails({ pieceCount, tileCount: 1 + (backup.world.expansions?.length || 0) })}. Карта появится отдельным миром.`);
-  } catch (err) { if (request === fileRead) showError(err?.message); }
-  finally { if (request === fileRead) setBusy(false); }
- });
  form.addEventListener('submit', event => {
   event.preventDefault();
   if(formMode==='unlock'){
@@ -289,14 +259,12 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
   if(formMode==='visitor'){run(()=>enterWorld(editor.value));return;}
   const name = nameInput.value.trim();
   if (!name) { nameInput.setCustomValidity('Придумай название для своего мира.'); nameInput.reportValidity(); return; }
-  if (formMode === 'import' && !pendingBackup) { showError('Выбери файл карты ещё раз.'); return; }
-  run(() => online ? online.create(name,password.value,formMode==='import'?pendingBackup.world:undefined,editor?.value,allowGuests.checked) :
-   formMode === 'import' ? onImport(name, pendingBackup.world) : onCreate(name, editor?.value));
+  run(()=>online.create(name,password.value,editor?.value,allowGuests.checked));
  });
  nameInput.addEventListener('input', () => nameInput.setCustomValidity(''));
  form.addEventListener('keydown', event => { if (event.key === 'Escape' && !busy) { event.preventDefault(); closeForm(); newButton.focus(); } });
  function show() { menu.hidden = false; doc.body.classList.add('main-menu-open'); refresh(); }
  function hide() { menu.hidden = true; doc.body.classList.remove('main-menu-open'); closeForm(); }
  show();
- return { element: menu, show, hide, refresh, showError, setBusy, unlock, visit, setConnection, destroy() { fileRead++; editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
+ return { element: menu, show, hide, refresh, showError, setBusy, unlock, visit, setConnection, destroy() { editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
 }

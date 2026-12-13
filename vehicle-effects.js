@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {isBike,isPlane,topSpeed,offset} from './buggy.js?v=ride2';
+import {isBike,isPlane,topSpeed,offset} from './buggy.js?v=admin1';
 
 // Synthesised locally. One sound graph and two headlights, independent of fleet size.
 export function vehicleEffects(scene){

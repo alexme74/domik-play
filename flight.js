@@ -1,27 +1,29 @@
-import {drive,fits,offset} from './buggy.js?v=ride2';
-import {fieldPose,localPoint} from './airfield.js?v=ride2';
+import {drive,fits,offset} from './buggy.js?v=admin1';
+import {fieldPose,localPoint} from './airfield.js?v=admin1';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
 
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const smooth=t=>t*t*(3-2*t);
 const approach=(a,b,step)=>a+clamp(b-a,-step,step);
-export function flightControl(car,world,clear,notice){
+export function flightControl(car,world,clear,notice,autopilot=false){
  const field=world.airfield;
  if(car.phase==='landing'||car.phase==='return')return;
  if(car.altitude>0){
   const base=field?fieldPose(field):car.departure;
   const target=field?offset(base,0,14):base;
   const arrival={x:target.x,z:target.z,yaw:base.yaw+(field?Math.PI:0)};
-  const length=field?12:0;
-  for(let n=0;n<=length;n++){
-   if(!fits({...offset(arrival,0,n),yaw:arrival.yaw,type:car.type},clear)){
-    notice('Место посадки занято. Освободи полосу.');return;
-   }
+  let length=field?(autopilot?26.5:12):0;
+  // Check the taxi path too. If another aircraft occupies the hangar,
+  // stop on the clear portion of the apron instead of overlapping it.
+  for(let n=0;n<=length;n+=.5){
+   if(fits({...offset(arrival,0,n),yaw:arrival.yaw,type:car.type},clear))continue;
+   if(autopilot&&n>=12){length=n-.5;break;}
+   notice('Место посадки занято. Освободи полосу.');return false;
   }
-  car.route={from:{x:car.x,z:car.z,yaw:car.yaw,h:car.altitude},arrival,length,
+  car.route={from:{x:car.x,z:car.z,yaw:car.yaw,h:car.altitude},arrival,length,autopilot,
    duration:Math.max(2.1,Math.hypot(target.x-car.x,target.z-car.z)/12),time:0};
-  car.phase='return';notice(field?'Возвращаемся на полосу':'Возвращаемся к месту взлёта');return;
+  car.phase='return';if(!autopilot)notice(field?'Возвращаемся на полосу':'Возвращаемся к месту взлёта');return true;
  }
  if(car.phase==='launch'){car.phase='taxi';return;}
  if(field){
@@ -44,11 +46,14 @@ export function fly(car,world,dt,gas,steer,clear,braking,notice){
    car.bank*=Math.exp(-4*dt);car.pitch=-.09;return;
   }
   car.phase='landing';
-  const t=clamp((r.time-duration)/2.6,0,1);
+  const rollout=r.autopilot?Math.max(2.6,r.length/5):2.6;
+  const t=clamp((r.time-duration)/rollout,0,1);
   const point=offset(arrival,0,r.length*t*(2-t));
   car.x=point.x;car.z=point.z;car.yaw=arrival.yaw;
-  car.altitude=6.8*(1-smooth(Math.min(1,t*1.5)));car.speed=2*r.length*(1-t)/2.6;
-  car.pitch=-.17*Math.sin(Math.min(1,t*1.5)*Math.PI);
+  const descent=Math.min(1,t*(r.autopilot?2.75:1.5));
+  car.altitude=6.8*(1-smooth(descent));car.speed=2*r.length*(1-t)/rollout;
+  car.pitch=-.17*Math.sin(descent*Math.PI);
+  if(r.autopilot&&r.length===26.5)car.yaw+=Math.PI*smooth(clamp((t-.78)/.22,0,1));
   if(t===1){car.phase='taxi';car.pitch=0;car.bank=0;delete car.route;notice('Посадка завершена');}
   return;
  }

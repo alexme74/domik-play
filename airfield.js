@@ -1,6 +1,6 @@
 import {isInPond} from './pond.js';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
-import {offset} from './buggy.js?v=ride2';
+import {offset} from './buggy.js?v=admin1';
 
 export const AIRFIELD={type:'airfield',category:'transport',label:'Аэродром',hint:'Ангар и взлётная полоса · 9 × 33 м'};
 export function fieldPose(field){
@@ -29,9 +29,16 @@ export function fieldClear(state,field,ignoreVehicles=false){
  return !(state.paths?.some(overlaps)||state.trails?.some(t=>t.points?.some(p=>onField(field,p.x,p.z,1.5))));
 }
 export function initializeField(state){
- if(Object.hasOwn(state,'airfield'))return state;
- // The empty clearing and existing houses retain their whole building area.
- for(const x of [-5,-6,-7,-8,-9,-10,-14,-18,34])for(const z of [3,7,11,15,19,22,-3]){
+ const field=state.airfield;
+ const legacy=field?.x===-5&&field.z===3&&field.rotation===180;
+ if(Object.hasOwn(state,'airfield')&&!legacy)return state;
+ // Stay on the initial tile even in worlds that bought extra land.
+ for(const [x,z] of [[-11,22],[-11,23],[-10,22],[-18,22],[-19,3],[34,3],[34,20],[-14,-6],[-10,23]]){
+  const next={type:'airfield',x,z,rotation:180};
+  if(fieldClear(state,next))return {...state,airfield:next};
+ }
+ if(legacy)return state;
+ for(const x of [-18,34,-14,-10,-9,-8,-7,-6,-5])for(const z of [22,19,15,11,7,3,-3]){
   const field={type:'airfield',x,z,rotation:180};
   if(fieldClear(state,field))return {...state,airfield:field};
  }
@@ -65,8 +72,7 @@ export function buildField(item,{THREE,parent,box,cylinder,mat,racing}){
   paint(3.55*s,3,.115,26);
   paint(s*3.43,-12.35,.1,6.2,gold);
   for(let z=-8;z<=16;z+=4){
-   const p=offset(pose,s*3.99,z);
-   if(!racing||p.x< -1.5||p.z< -8.8)B(s*3.99,.12,z,.14,.17,.21,gold,group,lamp);
+   if(!racing||z>4||z< -8)B(s*3.99,.12,z,.14,.17,.21,gold,group,lamp);
   }
   for(const z of [-7.65,14.85])for(let i=0;i<4;i++)paint(s*(.46+i*.77),z,.42,1.65);
  }

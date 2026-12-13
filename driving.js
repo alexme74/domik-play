@@ -1,19 +1,21 @@
-import {drive,followCar,vehicle,parked,seat,offset,isBike,isPlane} from './buggy.js?v=ride2';
-import {poseBuggy} from './buggy-visual.js?v=ride2';
-import {canWalk} from './model.js?v=ride2';
-import {fly,flightControl} from './flight.js?v=ride2';
-import {vehicleEffects} from './vehicle-effects.js?v=ride2';
+import {drive,followCar,vehicle,parked,seat,offset,isBike,isPlane} from './buggy.js?v=admin1';
+import {power} from './electric.js?v=admin1';
+import {poseBuggy} from './buggy-visual.js?v=admin1';
+import {canWalk} from './model.js?v=admin1';
+import {fly,flightControl} from './flight.js?v=admin1';
+import {vehicleEffects} from './vehicle-effects.js?v=admin1';
 
 export function createDriving({guest,world,groups,forest,player,park,notice,leave,scene,refresh}){
  const remote=new Map(),parking=new Map();
  const fx=vehicleEffects(scene);
- let trip=null,collisionWorld=null,base=null;
+ let trip=null,pilot=null,collisionWorld=null,base=null,stations=[];
  const mesh=id=>groups().find(g=>g.userData.piece.carId===id);
  const kind=car=>isBike(car.type)?'bike':isPlane(car.type)?'plane':'car';
  function road(){
   if(world()!==base||!collisionWorld){
    base=world();
-   collisionWorld={...base,furniture:base.furniture.filter(f=>!f.carId||(!remote.has(f.carId)&&f.carId!==trip?.car.id))
+   stations=base.furniture.filter(f=>f.type==='charger');
+   collisionWorld={...base,furniture:base.furniture.filter(f=>!f.carId||(!remote.has(f.carId)&&f.carId!==trip?.car.id&&f.carId!==pilot?.car.id))
     .map(f=>parking.has(f.carId)?parked(f,parking.get(f.carId)):f)};
   }
   return collisionWorld;
@@ -27,9 +29,10 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   return true;
  }
  function join(item){
+  if(pilot){notice('Дождись возвращения самолёта');return false;}
   const peer=remote.get(item.carId);
   if(peer?.occupied){notice('Оба места заняты');return false;}
-  if(peer&&(peer.car.altitude||Math.abs(peer.car.speed)>1.2)){notice('Дождись остановки');return false;}
+  if(peer&&(peer.target.auto||peer.car.altitude||Math.abs(peer.car.speed)>1.2)){notice('Дождись остановки');return false;}
   const car=peer?.car||{...vehicle(item),...parking.get(item.carId)};
   trip={item,car,passenger:!!peer};
   if(!peer)parking.delete(car.id);
@@ -40,6 +43,7 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
  }
  function snapshot(){
   const state=world();
+  if(pilot&&!guest)return {...state,furniture:state.furniture.map(f=>f.carId===pilot.car.id?parked(f,pilot.destination):f)};
   if(!trip||guest||trip.passenger||trip.car.altitude)return state;
   return {...state,furniture:state.furniture.map(f=>f.carId===trip.car.id?parked(f,trip.car):f)};
  }
@@ -48,13 +52,41 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   const {car,passenger,rejected}=trip,saved=snapshot();
   const g=mesh(car.id);
   if(!passenger&&!rejected&&guest&&!car.altitude){
-   parking.set(car.id,{x:car.x,z:car.z,yaw:car.yaw});
+   parking.set(car.id,{x:car.x,z:car.z,yaw:car.yaw,battery:car.battery});
    if(g)poseBuggy(g,{...car,lights:false},0);
   }else if(g&&!passenger)poseBuggy(g,vehicle(g.userData.piece),0);
   trip=null;collisionWorld=null;player.riding=null;player.passenger=false;
   fx.silence();
   if(!guest&&!passenger&&!rejected)park(saved);
   refresh();
+ }
+ function eject(){
+  const c=trip?.car;
+  if(!c||!isPlane(c.type)||c.altitude<5||c.phase!=='flight'){notice('Для прыжка набери высоту 5 м');return false;}
+  if(!trip.passenger){
+   if(!flightControl(c,world(),clear,notice,true))return false;
+   const {arrival,length}=c.route;
+   pilot={car:c,destination:{...offset(arrival,0,length),yaw:arrival.yaw+(length===26.5?Math.PI:0)},hangar:length===26.5};
+  }
+  trip=null;collisionWorld=null;
+  player.riding=null;player.passenger=false;
+  fx.silence();refresh();return true;
+ }
+ function autopilot(dt){
+  if(!pilot)return;
+  const {car,destination,hangar}=pilot,g=mesh(car.id);
+  fly(car,world(),dt,0,0,clear,false,()=>{});
+  if(g)poseBuggy(g,car,dt);
+  if(car.phase!=='taxi')return;
+  if(!pilot.parked){
+   pilot.parked=true;
+   if(guest)parking.set(car.id,destination);else park(snapshot());
+   notice(hangar?'Самолёт вернулся в ангар':'Автопилот припарковал самолёт на свободном месте');
+   refresh();
+  }
+  // Give the room a final stationary position before releasing the driver seat.
+  pilot.rest=(pilot.rest||0)+dt;
+  if(pilot.rest>.7){pilot=null;collisionWorld=null;refresh();}
  }
  function exitSpot(test){
   if(!trip)return null;
@@ -68,7 +100,8 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   return null;
  }
  function tick(dt,gas,steer,braking,audible=true){
-  let nearest=null;
+  autopilot(dt);
+  let nearest=pilot?.car||null;
   for(const [id,r] of remote){
    const g=mesh(id);
    if(g)poseBuggy(g,followCar(r.car,r.target,dt),dt);
@@ -83,7 +116,12 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   if(!passenger){
    if(isPlane(car.type))fly(car,world(),dt,gas,steer,clear,braking,notice);
    else{
+    road();
+    const x=car.x,z=car.z,before=car.battery;
     drive(car,gas,steer,dt,clear,braking);
+    power(car,stations,dt,Math.hypot(car.x-x,car.z-z));
+    if(before<100&&car.battery===100)notice('Аккумулятор заряжен');
+    if(before>0&&!car.battery)notice('Батарея разряжена · до зарядки можно доехать на малой скорости');
     if(isBike(car.type))car.bank+=(-steer*Math.min(.22,Math.abs(car.speed)*.025)-car.bank)*Math.min(1,dt*8);
    }
    if(dt>0)car.acceleration+=(Math.max(-25,Math.min(20,(car.speed-previous)/dt))-car.acceleration)*(1-Math.exp(-dt*10));
@@ -117,7 +155,7 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   }
   for(const place of places){
    const g=mesh(place.id);
-   if(!g||place.id===trip?.car.id&&!trip.passenger||driving.has(place.id))continue;
+   if(!g||place.id===pilot?.car.id||place.id===trip?.car.id&&!trip.passenger||driving.has(place.id))continue;
    if(!parking.has(place.id))collisionWorld=null;
    parking.set(place.id,place);
   }
@@ -136,17 +174,18 @@ export function createDriving({guest,world,groups,forest,player,park,notice,leav
   if(name==='flight'&&isPlane(c.type))flightControl(c,world(),clear,notice);
   refresh();
  }
- return {join,finish,exitSpot,tick,riders,snapshot,action,unlock:fx.unlock,silence:fx.silence,
+ return {join,finish,exitSpot,tick,riders,snapshot,action,eject,unlock:fx.unlock,silence:fx.silence,
+  get autopilot(){return pilot?.car;},
   get car(){return trip?.car;},get passenger(){return !!trip?.passenger;},
-  hasDriver:id=>remote.has(id),position:id=>remote.get(id)?.car||parking.get(id),
-  canWalk:(x,z)=>canWalk(road(),x,z)&&![...remote.values()].some(({car})=>car.altitude<.6&&Math.hypot(car.x-x,car.z-z)<(isBike(car.type)?.54:1.04)),
+  hasDriver:id=>remote.has(id),position:id=>pilot?.car.id===id?pilot.car:remote.get(id)?.car||parking.get(id),
+  canWalk:(x,z)=>canWalk(road(),x,z)&&(!pilot||Math.hypot(pilot.destination.x-x,pilot.destination.z-z)>3)&&![...remote.values()].some(({car})=>car.altitude<.6&&Math.hypot(car.x-x,car.z-z)<(isBike(car.type)?.54:1.04)),
   packet(){
-   if(!trip)return undefined;
-   const {id,x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights}=trip.car;
-   return trip.passenger?{id,role:'passenger'}:{id,role:'driver',x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights};
+   if(!trip&&!pilot)return undefined;
+   const {id,x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights,battery,charging}=trip?.car||pilot.car;
+   return trip?.passenger?{id,role:'passenger'}:{id,role:'driver',x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights,battery,charging,auto:!!pilot};
   },
   seatPosition(id,passenger){
-   const car=trip?.car.id===id?trip.car:remote.get(id)?.car;
+   const car=trip?.car.id===id?trip.car:pilot?.car.id===id?pilot.car:remote.get(id)?.car;
    return car&&{...seat(car,passenger),riding:kind(car),passenger};
   }
  };

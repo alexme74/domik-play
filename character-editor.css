@@ -1,8 +1,5 @@
 .world-refresh{order:2;display:grid;place-items:center;width:36px;height:36px;border:1px solid #d8e1cf;border-radius:50%;color:#557353}
 .world-refresh:hover{background:#e6eedc}
-.local-share{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:5px;color:#456a51;font-size:13px;font-weight:650}
-.local-share svg{width:15px;height:15px}
-.local-share:hover{text-decoration:underline}
 .world-refresh svg{width:17px;height:17px}
 .main-menu-world-count{margin-left:auto}
 .main-menu-world-latest-label{font-size:10px;letter-spacing:1.1px;color:#607c59}

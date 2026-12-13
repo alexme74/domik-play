@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <meta name="theme-color" content="#153e36">
+ <meta name="robots" content="noindex,nofollow">
+ <meta name="referrer" content="no-referrer">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://functions.yandexcloud.net; font-src 'self' data:; img-src 'self' data:; form-action 'none'; base-uri 'none'; object-src 'none'">
+ <title>Домик · Управление мирами</title>
+ <link rel="stylesheet" href="nunito.css">
+ <link rel="stylesheet" href="meadow.css?v=hood1">
+ <link rel="stylesheet" href="menu-details.css?v=admin1">
+ <link rel="stylesheet" href="admin.css?v=admin1">
+ <script type="module" src="admin.js?v=admin1"></script>
+</head>
+<body>
+ <svg width="0" height="0" aria-hidden="true" id="symbols"><defs>
+  <symbol id="house" viewBox="0 0 32 32"><path fill="#ffd179" d="M5 14 16 5l11 9v13H5z"/><path d="M2 15 16 3l14 12" fill="none" stroke="#ff9167" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 27v-8a3 3 0 0 1 6 0v8" fill="#153e36"/></symbol>
+  <symbol id="circle" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2"/></symbol>
+  <symbol id="rename" viewBox="0 0 24 24"><path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1zM14 5l5 5"/></symbol>
+  <symbol id="delete" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+ </defs></svg>
+ <header><div class="wrap">
+  <a class="brand" href="./"><svg aria-hidden="true"><use href="#house"/></svg>Домик</a>
+  <span class="admin">Администратор</span>
+  <a id="back" href="./">К игре</a>
+  <button id="logout" hidden>Выйти</button>
+ </div></header>
+ <main class="wrap">
+  <section id="login">
+   <div class="forest" aria-hidden="true"></div>
+   <form id="signIn" autocomplete="off">
+    <h1>Управление мирами</h1>
+    <p>Здесь можно следить за посещениями, менять названия и удалять миры.</p>
+    <label for="key">Ключ администратора</label>
+    <input id="key" type="password" autocomplete="off" required maxlength="128" placeholder="Вставьте ключ">
+    <p id="loginError" class="error" role="alert"></p>
+    <button class="primary" type="submit">Войти</button>
+    <small>Ключ действует в этой вкладке до выхода или 30 минут бездействия.</small>
+   </form>
+  </section>
+  <section id="board" hidden>
+   <div class="line">
+    <h1>Управление мирами</h1>
+    <div class="update"><span id="status"></span><button id="refresh" title="Обновить" aria-label="Обновить"><svg class="icon" aria-hidden="true"><use href="#circle"/></svg></button></div>
+   </div>
+   <p id="notice" role="status"></p>
+   <div class="metrics">
+    <article><span>Миров</span><strong id="worlds"></strong><small id="open"></small></article>
+    <article><span><i></i>Сейчас в игре</span><strong id="online"></strong><small id="players"></small></article>
+    <article><span>Всего входов</span><strong id="total"></strong><small id="visits"></small></article>
+   </div>
+   <div class="panel">
+    <div class="tools">
+     <label class="find"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><input id="filter" type="search" placeholder="Название или ID мира" aria-label="Найти мир"></label>
+     <label class="check"><input id="active" type="checkbox">Только с игроками</label>
+    </div>
+    <table aria-label="Миры на сервере">
+     <thead><tr><th>Мир</th><th>Сейчас в игре</th><th>Входы</th><th>Последний вход</th><th>Действия</th></tr></thead>
+     <tbody id="list"></tbody>
+    </table>
+    <p id="empty" hidden></p>
+   </div>
+   <p class="caption">Обновление каждые 12 секунд. Время на этом устройстве. В статистику входят только подключения к серверу с момента запуска журнала.</p>
+  </section>
+ </main>
+ <dialog id="dialog" aria-labelledby="title">
+  <button id="closeDialog" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+  <h2 id="title"></h2>
+  <b id="worldName"></b><small id="worldId"></small>
+  <div id="journal" hidden><p>Последние 100 входов по местному времени</p><ol id="entries"></ol></div>
+  <form id="edit" autocomplete="off">
+   <p id="danger" hidden>Мир, сохранение на сервере и журнал входов будут удалены навсегда. Восстановить их через игру нельзя.</p>
+   <label id="prompt" for="name"></label>
+   <input id="name" required maxlength="60">
+   <div class="buttons"><button type="button" id="cancel">Отмена</button><button type="submit" id="submit"></button></div>
+  </form>
+  <p class="error" id="problem" role="alert"></p>
+ </dialog>
+</body>
+</html>

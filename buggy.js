@@ -19,20 +19,21 @@ export const PAINTS={honey:['Янтарь','#f9a629'],red:['Вишня','#ed435b
 export const isBuggy=type=>BUGGIES.some(b=>b.type===type);
 export const countBuggies=state=>state.furniture.filter(f=>isBuggy(f.type)).length;
 export const MAX_BUGGIES=3;
+const charge=v=>Number.isFinite(v)?Math.max(0,Math.min(v,100)):100;
 export function carFields(item){
  const paint=Object.hasOwn(PAINTS,item.paint)?item.paint:VEHICLES.find(b=>b.type===item.type).paint;
  const id=typeof item.carId==='string'&&/^[a-z0-9_-]{1,36}$/.test(item.carId)?item.carId:'car_'+item.x+'_'+item.z;
  const fraction=v=>Number.isFinite(v)&&Math.abs(v)<=.5?v:0;
- return {paint,carId:id,dx:fraction(item.dx),dz:fraction(item.dz),
+ return {paint,carId:id,dx:fraction(item.dx),dz:fraction(item.dz),...(!isPlane(item.type)?{battery:charge(item.battery)}:{}),
   yaw:Number.isFinite(item.yaw)?item.yaw%(2*Math.PI):(item.rotation||0)*Math.PI/180};
 }
 export function vehicle(item){
  const {dx,dz,yaw,carId}=carFields(item);
- return {id:carId,type:item.type,lights:false,bank:0,pitch:0,altitude:0,acceleration:0,x:item.x+.5+dx,z:item.z+.5+dz,yaw,speed:0};
+ return {id:carId,type:item.type,battery:charge(item.battery),lights:false,bank:0,pitch:0,altitude:0,acceleration:0,x:item.x+.5+dx,z:item.z+.5+dz,yaw,speed:0};
 }
 export function parked(item,car){
  const x=Math.floor(car.x),z=Math.floor(car.z);
- return {...item,x,z,dx:car.x-x-.5,dz:car.z-z-.5,yaw:car.yaw,rotation:((Math.round(car.yaw*2/Math.PI)%4+4)%4)*90};
+ return {...item,x,z,...(!isPlane(item.type)?{battery:Math.round(charge(car.battery)*1000)/1000}:{}),dx:car.x-x-.5,dz:car.z-z-.5,yaw:car.yaw,rotation:((Math.round(car.yaw*2/Math.PI)%4+4)%4)*90};
 }
 export function seat(car,passenger=false){
  // Same YXZ transform as the mesh, including banking and climb.
@@ -81,7 +82,7 @@ export function mouseSteering(clientX,width){
 export function drive(car,gas,steer,dt,clear,braking=false){
  const clamp=v=>Math.min(1,Math.max(-1,v));
  const bike=isBike(car.type),plane=isPlane(car.type);
- const target=braking?0:clamp(gas)*(gas<0?(plane?2.5:4.5):topSpeed(car.type));
+ const target=braking?0:clamp(gas)*(!plane&&car.battery<=0?1.8:gas<0?(plane?2.5:4.5):topSpeed(car.type));
  const acceleration=(braking?23:!target||target*car.speed<0?13:bike?10:plane?5.2:7.5)*dt;
  car.speed+=Math.max(-acceleration,Math.min(acceleration,target-car.speed));
  const turn=-clamp(steer)*clamp(car.speed/1.65)*(bike?2.57:plane?1.28:2.1)*dt;
@@ -103,5 +104,7 @@ export function followCar(car,target,dt){
  car.bank=target.bank||0;car.pitch=target.pitch||0;car.acceleration=target.acceleration||0;
  if(!target.altitude&&car.altitude<.01)car.altitude=0;
  car.phase=target.phase;car.horn=target.horn;
+ if(Number.isFinite(target.battery))car.battery=target.battery;
+ car.charging=!!target.charging;
  return car;
 }

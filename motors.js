@@ -1,5 +1,5 @@
-import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=ride2';
-import {poseBuggy} from './buggy-visual.js?v=ride2';
+import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=admin1';
+import {poseBuggy} from './buggy-visual.js?v=admin1';
 
 export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
  const color=PAINTS[carFields(item).paint][1],ink='#1f2f3d',iron='#506476',chrome='#c9dce3',cream='#ffefd0';

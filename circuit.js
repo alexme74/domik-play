@@ -1,24 +1,46 @@
-import {initializeField,fieldPose} from './airfield.js?v=ride2';
-import {offset,isPlane,countBuggies} from './buggy.js?v=ride2';
-import {applyPiece} from './model.js?v=ride2';
+import {initializeField,fieldPose,onField} from './airfield.js?v=admin1';
+import {offset,isPlane,countBuggies} from './buggy.js?v=admin1';
+import {applyPiece} from './model.js?v=admin1';
 
-// The original clearing has a house at x 2…18 and a lake to the east.
-// Keep a corridor between the airstrip and the house, then arc around the water.
+// Stay within the original -24…40 plot. The bend in the southwest crosses
+// the runway ahead of the hangar. The apron leads to the open doors.
 export const loop=[
- [.32,7],[.32,1],[.45,-3.2],[2.84,-6.5],[7.1,-7.15],[12,-6.55],
- [18,-5.65],[24.5,-5.8],[28.7,-5.15],[31.6,-2.1],[32.5,3.1],[32.3,8.5],
- [30.6,12.7],[27,14.6],[22,15.2],[16,14.6],[9,14.6],[5.6,14.6],[1.5,13.25],[.44,10.5]
+ [-19.6,9],[-19.25,1],[-19,-8],[-17,-16.3],[-12,-20.6],[-6.5,-21.95],
+ [2,-21],[12,-20.5],[21,-21],[30,-20.6],[35.4,-17.4],[37.2,-9.4],
+ [37,0],[37.95,9],[37,18],[36.8,28],[34,34.6],[28,36.7],
+ [19,36.4],[10,36.5],[3,36.5],[-2,34.5],[-5,29],[-10,25],[-16.5,22],[-19.5,17]
 ];
-export function prepareGround(state,racing){
+export function prepareGround(state,racing,restoreForest=false){
+ // Only the original shared clearing opted into this one-time replacement.
+ // Keep the marker even after a subsequent removal in the builder.
+ const restore=restoreForest&&state.airfield===null&&!state.forestAirfieldV2;
+ if(restoreForest&&!state.forestAirfieldV2){
+  state={...state,forestAirfieldV2:true};
+  if(restore)delete state.airfield;
+ }
  const fresh=!Object.hasOwn(state,'airfield');
  let map=initializeField(state);
- // A saved airfield (even an explicitly removed one) is never restocked.
- if(!racing||!fresh)return map;
- if(!countBuggies(map))map=applyPiece(map,{type:'woodbuggy',carId:'forest-starter',paint:'red',x:6,z:14,rotation:90});
- if(!map.airfield||map.furniture.some(p=>isPlane(p.type)))return map;
+ const moved=state.airfield&&map.airfield!==state.airfield;
+ if(!fresh&&!moved)return map;
+ if(racing&&fresh&&!restore&&!countBuggies(map)){
+  map=applyPiece(map,{type:'woodbuggy',carId:'forest-starter',paint:'red',x:6,z:36,rotation:90});
+ }
+ if(moved){
+  const starter=map.furniture.find(f=>f.carId==='forest-starter'&&f.x===6&&f.z===14);
+  if(starter)map=moveTo(map,starter,{x:6,z:36,rotation:90});
+ }
+ if(!map.airfield)return map;
  const spot=offset(fieldPose(map.airfield),0,-12.5);
- return applyPiece(map,{type:'airplane',carId:'forest-plane',paint:'honey',
-  x:Math.floor(spot.x),z:Math.floor(spot.z),rotation:map.airfield.rotation});
+ const hangar={x:Math.floor(spot.x),z:Math.floor(spot.z),rotation:map.airfield.rotation};
+ const original=map.furniture.find(p=>p.carId==='forest-plane'&&isPlane(p.type));
+ if(moved&&original&&onField(state.airfield,original.x+.5,original.z+.5))return moveTo(map,original,hangar);
+ if(!fresh||!racing||map.furniture.some(p=>isPlane(p.type)))return map;
+ return applyPiece(map,{type:'airplane',carId:'forest-plane',paint:'honey',...hangar});
+}
+function moveTo(map,item,destination){
+ const base={...map,furniture:map.furniture.filter(v=>v!==item)};
+ const next=applyPiece(base,{...destination,type:item.type,carId:item.carId,paint:item.paint});
+ return next===base?map:next;
 }
 export function course(THREE,field){
  const curve=(points,closed=false)=>new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,0,z)),closed);
@@ -26,8 +48,8 @@ export function course(THREE,field){
  if(!field)return [ring];
  const pose=fieldPose(field);
  const entrance=offset(pose,0,-9.4),apron=offset(pose,0,-5.2);
- const junction=field.rotation===180&&field.x===-5&&field.z===3?
-  [[.32,5.6],[-.24,7.4],[-1.1,8.35],[-3.1,8.9],[-4.35,10.4]]:
+ const junction=field.rotation===180&&field.z>=22&&field.x>=-11&&field.x<=-9?
+  [[-4.9,29.2],[-6.4,28.2],[pose.x+2.18,28.07],[pose.x+.38,29.14],[pose.x,30.3]]:
   [loop.reduce((a,b)=>Math.hypot(a[0]-apron.x,a[1]-apron.z)<Math.hypot(b[0]-apron.x,b[1]-apron.z)?a:b),[apron.x,apron.z]];
  return [ring,curve([...junction,[entrance.x,entrance.z]])];
 }
@@ -56,7 +78,7 @@ export function buildGround(THREE,parent,field,racing){
    const a=pts[k-1]||pts[i?0:n-1],b=pts[k+1]||pts[i?n:1];
    const v=b.clone().sub(a).normalize();
    const at=w=>[p.x+v.z*w,p.z-v.x*w];
-   const width=i?1.15:1.43+.30*THREE.MathUtils.smoothstep(Math.abs(p.x-1),.15,4);
+   const width=i?1.29:1.68;
    for(let w=-width;w<=width+.12;w+=.28)mark(...at(w));
    return {at,width};
   });
@@ -76,7 +98,7 @@ export function buildGround(THREE,parent,field,racing){
    if(i&&j%9===4){
     for(const s of [-1,1])quad(a.at(s*.37),a.at(s*.19),lanes[j+2].at(0),b.at(0),height+.005,gold);
    }else if(!i&&j%12<6&&Math.abs(pts[j].x-10)>.47)strip(-.042,.042,ivory,height+.003);
-   if(!i&&pts[j].z>14&&Math.abs(pts[j].x-10)<.36){
+   if(!i&&pts[j].z>34&&Math.abs(pts[j].x-10)<.36){
     for(let k=-6;k<6;k++)strip(k*.23,(k+1)*.23,(k+j)%2?'#fbf5e5':'#343a45',.058);
    }
   }
