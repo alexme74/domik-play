@@ -1,7 +1,7 @@
 import { createWorldLibrary } from './world-library.js';
 import { createMainMenu } from './main-menu.js';
 import { createCharacterEditor } from './character-editor.js';
-import { listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js';
+import { api,listShared, createShared, openShared, sharedSession, visitShared, pendingWorlds } from './shared-worlds.js';
 
 let library, startupError=null, launching=false, directory=[];
 try {
@@ -9,9 +9,28 @@ try {
  library.migrateLegacy();
 } catch(error) { startupError=error; }
 
-async function reload(){
- directory=await listShared();
- menu.refresh();
+const cacheKey='domik-directory-v1';
+try{
+ const saved=JSON.parse(localStorage.getItem(cacheKey));
+ if(Array.isArray(saved))directory=saved.filter(w=>w?.shared&&typeof w.name==='string'&&typeof w.id==='string');
+}catch{}
+let fetching,reconnectTimer;
+function reload(){
+ if(fetching)return fetching;
+ clearTimeout(reconnectTimer);
+ fetching=listShared().then(worlds=>{
+  directory=worlds;
+  try{localStorage.setItem(cacheKey,JSON.stringify(worlds));}catch{}
+  menu.setConnection('');
+  menu.refresh();
+  openTarget();
+ }).catch(error=>{
+  if(!error.offline){menu.showError(error.message);return;}
+  const message=directory.length?'Показан последний список. Восстанавливаем связь…':'Восстанавливаем связь… Можно начать новый мир на этом устройстве.';
+  menu.setConnection(message,location.origin===api?null:api+'/play/');
+  if(!launching)reconnectTimer=setTimeout(reload,8000);
+ }).finally(()=>{fetching=null;});
+ return fetching;
 }
 async function enter(unlocked,character){
  const session=await sharedSession(unlocked,character);
@@ -24,9 +43,10 @@ const menu=createMainMenu({
  createEditor:createCharacterEditor,
  getWorlds(){
   const warnings=[];
-  const local=library?.list({onError:error=>warnings.push(error.message)})||[];
+  let local=[],pending=[];
+  try{local=library?.list({onError:error=>warnings.push(error.message)})||[];pending=pendingWorlds();}
+  catch{warnings.push('Браузер ограничил доступ к сохранениям на устройстве.');}
   if(warnings.length)queueMicrotask(()=>menu.showError(warnings[0]));
-  const pending=pendingWorlds();
   return [...pending,...directory.filter(world=>!pending.some(d=>d.id===world.id)),...local];
  },
  onPlay:id=>launch(id,library),
@@ -65,14 +85,19 @@ const visit=url.searchParams.get('visit');
 const target=visit||url.searchParams.get('world');
 if(target){url.searchParams.delete('visit');url.searchParams.delete('world');history.replaceState(null,'',url);}
 if(startupError)menu.showError(startupError.message||'Не удалось открыть сохранённые миры.');
-reload().then(()=>{
- if(!target||document.getElementById('main-menu-world-form').hidden===false)return;
+let targetPending=!!target;
+function openTarget(){
+ if(!targetPending||launching)return;
+ targetPending=false;
+ if(!document.getElementById('main-menu-world-form').hidden)return;
  const world=directory.find(entry=>entry.id===(target==='forest'?'8ee47bdc-cde4-4943-94d6-ecd93e3b680d':target));
  if(visit&&world?.guestEnabled)menu.visit(world);
  else if(visit&&world)menu.showError('Владелец закрыл гостевой вход.');
  else if(world)menu.unlock(world);
  else menu.showError('Этого мира нет в списке.');
-}).catch(error=>menu.showError(error.offline?'Общий список временно недоступен. Новый мир можно создать на этом устройстве.':error.message));
+}
+reload();
+addEventListener('online',()=>{if(!launching)reload();});
 setInterval(()=>{
  if(!launching&&!document.hidden&&document.getElementById('main-menu-world-form').hidden)reload().catch(()=>{});
 },30000);

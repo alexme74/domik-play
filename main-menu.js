@@ -129,8 +129,19 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  savedHeading.append(savedHeadingText, worldCount);
  const list = element('div', 'main-menu-world-list'); list.id = 'saved-worlds';
  const saveNote = element('p', 'main-menu-save-note'); saveNote.append(icon('check'), element('span', '', 'Миры сохраняются автоматически и при выходе в меню — в этом браузере.'));
- if(online)saveNote.querySelector('span').textContent='Владелец может строить. Гости гуляют и пользуются предметами. Каждый играет своим персонажем.';
+ if(online)saveNote.querySelector('span').textContent='Гуляйте вместе. Владелец строит, гости видят изменения сразу. Нажми G в мире, чтобы найти друзей.';
  savedSection.append(savedHeading, list, saveNote);
+ const connectivity=element('p','directory-status');
+ connectivity.setAttribute('role','status');connectivity.hidden=true;
+ if(online)savedSection.insertBefore(connectivity,list);
+ function setConnection(message,alternate){
+  connectivity.hidden=!message;
+  connectivity.textContent=message||'';
+  if(alternate&&message){
+   const link=element('a','','Открыть резервную версию');link.href=alternate;
+   link.target='_blank';link.rel='noopener';connectivity.append(' ',link);
+  }
+ }
  layout.append(intro, savedSection);
  const footer = element('footer', 'main-menu-footer'); footer.append(icon('leaf'), element('span', '', 'У большого уюта — маленькое начало'));
  menu.append(layout, footer); parent.append(menu);
@@ -303,5 +314,5 @@ export function createMainMenu({ parent = document.body, getWorlds, onPlay, onCr
  function show() { menu.hidden = false; doc.body.classList.add('main-menu-open'); refresh(); }
  function hide() { menu.hidden = true; doc.body.classList.remove('main-menu-open'); closeForm(); }
  show();
- return { element: menu, show, hide, refresh, showError, setBusy, unlock, visit, destroy() { fileRead++; editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
+ return { element: menu, show, hide, refresh, showError, setBusy, unlock, visit, setConnection, destroy() { fileRead++; editor?.destroy(); menu.remove(); doc.body.classList.remove('main-menu-open'); } };
 }

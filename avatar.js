@@ -168,7 +168,7 @@ export function createAvatar({scene,appearance}){
  const ring=new THREE.Mesh(new THREE.RingGeometry(.24,.28,32),new THREE.MeshBasicMaterial({color:'#f5d999',transparent:true,opacity:.65,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;avatar.add(ring);
  ring.name='player-marker';
  let pose=null,heldItem=null,gesture=null,lastJumpHeight=0,landingTime=0;
- const gestureTypes=new Set(['eat','drink','reach','pet','play','read','fish']);
+ const gestureTypes=new Set(['eat','drink','reach','pet','play','read','fish','wave','five','heart']);
  function clearGesture(){gesture=null;avatar.userData.gesture=null;}
  function playGesture(type,duration=1.5){
   if(!gestureTypes.has(type))return false;
@@ -235,7 +235,15 @@ export function createAvatar({scene,appearance}){
    const t=gesture.elapsed,fade=Math.min(1,t/.18,(gesture.duration-t)/.22),weight=THREE.MathUtils.smoothstep(fade,0,1);
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);
    const arm=(i,x,y,z,elbow)=>{const part=arms[i];part.arm.rotation.x=blend(part.arm.rotation.x,x);part.arm.rotation.y=blend(part.arm.rotation.y,y);part.arm.rotation.z=blend(part.arm.rotation.z,z);part.elbow.rotation.x=blend(part.elbow.rotation.x,elbow);};
-   if(gesture.type==='eat'){
+   if(gesture.type==='wave'){
+    arm(1,.28,0,2.25+.32*Math.sin(t*12),.55);
+    head.rotation.z=.10*weight;
+   }else if(gesture.type==='five'){
+    arm(1,1.93,.22,.12,.36);
+    body.rotation.y=.16*weight;
+   }else if(gesture.type==='heart'){
+    for(let i=0;i<2;i++)arm(i,.85,i===0?-.85:.85,(i===0?-1:1)*.13,1.4);
+   }else if(gesture.type==='eat'){
     const bite=Math.sin(t*9)*.045;arm(1,1.80+bite,.75,-.12,1.35);
     head.rotation.x=-.12*weight;head.rotation.z=Math.sin(t*9)*.025*weight;held.rotation.x=-.35*weight;
    }else if(gesture.type==='drink'){

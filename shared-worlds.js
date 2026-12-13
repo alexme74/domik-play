@@ -1,7 +1,7 @@
 import { countPieces, createEmptyWorld, initializeForestTrail } from './model.js';
 import { checkedRuntime, checkedWorld } from './world-library.js';
 
-const api='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
+export const api='https://domik-worlds-1213.enchantingjuniper.chatgpt.site';
 const encode=value=>new TextEncoder().encode(value);
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 const random=size=>crypto.getRandomValues(new Uint8Array(size));
@@ -11,11 +11,12 @@ async function request(path,data) {
  const body=data?JSON.stringify(data):undefined;
  let response;
  const controller=new AbortController();
- const timer=setTimeout(()=>controller.abort(),path==='/create'?6500:18000);
+ const timer=setTimeout(()=>controller.abort(),path==='/create'?6500:path==='/sync'||!data?5500:18000);
  try {
-  response=await fetch(api+path,{method:data?'POST':'GET',cache:'no-store',credentials:'omit',
-   headers:data?{'Content-Type':'application/json'}:{},body,signal:controller.signal,
-   keepalive:path==='/save'&&body.length<60000});
+  // Simple CORS requests avoid a second, preflight round trip on each heartbeat.
+  response=await fetch(api+path,{method:data?'POST':'GET',credentials:'omit',
+   headers:data?{'Content-Type':'text/plain;charset=UTF-8'}:{},body,signal:controller.signal,
+   keepalive:(path==='/save'||data?.leave)&&body.length<60000});
  } catch { throw offline(); }
  finally{clearTimeout(timer);}
  if(!response.ok){
@@ -27,10 +28,19 @@ async function request(path,data) {
 }
 
 export async function listShared(){
+ let lastError;
+ for(const delay of [0,450,1400]){
+  if(delay)await new Promise(done=>setTimeout(done,delay));
+  try{return await fetchDirectory();}
+  catch(error){if(!error.offline)throw error;lastError=error;}
+ }
+ throw lastError;
+}
+async function fetchDirectory(){
  const worlds=[];
  for(;;){
   const page=await request('/worlds'+(worlds.length?'?after='+encodeURIComponent(worlds.at(-1).id):''));
-  if(!Array.isArray(page))throw new Error(busy);
+  if(!Array.isArray(page))throw offline();
   worlds.push(...page.map(world=>({...world,shared:true})));
   if(page.length<200)return worlds;
  }
@@ -144,12 +154,31 @@ async function guestSnapshot(map){
  for(let i=0;i<data.length;i+=8192)text+=String.fromCharCode(...data.subarray(i,i+8192));
  return btoa(text);
 }
-export async function visitShared(info,character){
- const {snapshot}=await request('/visit',{id:info.id});
+async function unpackView(snapshot){
  const bytes=Uint8Array.from(atob(snapshot),c=>c.charCodeAt(0));
- const world=checkedWorld(await decompress(bytes));
+ return checkedWorld(await decompress(bytes));
+}
+function room(id,revision,proof){
+ const token=hex(random(32));
+ let join=true;
+ return {
+  async sync(player){
+   const result=await request('/sync',{id,token,proof,revision,player,join});
+   join=false;
+   if(result.snapshot){
+    result.world=await unpackView(result.snapshot);
+    result.applied=()=>{revision=result.revision;};
+   }else revision=result.revision;
+   return result;
+  },
+  leave(){return request('/sync',{id,token,leave:true}).catch(()=>{});}
+ };
+}
+export async function visitShared(info,character){
+ const {snapshot,revision}=await request('/visit',{id:info.id});
+ const world=await unpackView(snapshot);
  const runtime=checkedRuntime({'domik-life-v1':JSON.stringify(character)});
- return Object.freeze({guest:true,get:()=>({id:info.id,name:info.name,world,runtime})});
+ return Object.freeze({guest:true,guestEnabled:true,room:room(info.id,revision),get:()=>({id:info.id,name:info.name,world,runtime})});
 }
 
 // Keep each visitor's character, inventory and view on their own device, encrypted.
@@ -227,7 +256,7 @@ export async function sharedSession({info,keys,world},character,storage=localSto
   working=change().finally(drain).finally(()=>{working=null;});
   return working;
  }
- return {events,flush,setGuestAccess,get localOnly(){return localOnly;},get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
+ return {events,flush,setGuestAccess,room:room(info.id,revision,keys.proof),get localOnly(){return localOnly;},get guestEnabled(){return guestEnabled;},get:()=>({id:info.id,name:info.name,world,runtime}),
   saveSession(id,map,values){
    if(id!==info.id)throw new Error('Другой мир.');
    pending={world:structuredClone(map),runtime:{...values}};

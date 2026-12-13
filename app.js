@@ -19,6 +19,7 @@ import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js';
 import { createExpansionUI } from './expansion-ui.js';
 import { setupGuestAccess } from './guest-access.js';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js';
 import { createWorldBackup } from './world-backup.js';
 import { formatPieceCount } from './main-menu.js';
 import { createWildlife } from './wildlife.js';
@@ -270,7 +271,7 @@ async function exitToMenu(){
    if(!confirm(error.message+'\nВыйти без сохранения изменений? Чтобы скачать карту через дискету, нажми «Отмена».')){exiting=false;return;}
   }
  }
- clearInterval(autosaveTimer);onExit();
+ multiplayer?.stop();clearInterval(autosaveTimer);onExit();
 }
 function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2600);}
 function commit(next,petRelocation=null){if(guest||JSON.stringify(next)===JSON.stringify(state))return false;history.push({world:structuredClone(state),petRelocation});if(history.length>60)history.shift();if(petRelocation)pets.relocate(petRelocation.from,petRelocation.to);state=next;rebuild();save();return true;}
@@ -536,6 +537,50 @@ function buildCatalog(){
 }
 function canMove(x,z){return canWalk(state,x,z)&&forest.canTraverse(x,z,.22)&&pets.canLeadTo(x,z);}
 function findDrySpawn(){return findSpawn(state,(x,z)=>forest.canTraverse(x,z,.22));}
+function spotNear(other,others=[]){
+ const radians=Math.atan2(player.x-other.x,player.z-other.z);
+ for(const radius of [1.45,1,.72,2]){
+  for(const offset of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6]){
+   const a=radians+offset*Math.PI/6;
+   const spot={x:other.x+radius*Math.sin(a),z:other.z+radius*Math.cos(a)};
+   if(canMove(spot.x,spot.z)&&lineClear(spot,other)&&!others.some(p=>Math.hypot(p.x-spot.x,p.z-spot.z)<.6))return spot;
+  }
+ }
+}
+function facePeer(spot,other){
+ player.x=spot.x;player.z=spot.z;
+ player.facing=Math.atan2(spot.x-other.x,spot.z-other.z);
+ player.yaw=player.facing+(firstPerson?0:.73);
+ player.jumpHeight=player.jumpVelocity=0;player.pitch=.4;
+ clearInput();homeLife.closeContext();updateCamera();
+}
+function meet(other){
+ if(mode==='build'){
+  view.target.set(other.x,.4,other.z);view.distance=14;updateCamera();return;
+ }
+ if(activity||interaction||fishing?.active||sleepRemaining){toast('Сначала заверши текущее действие');return;}
+ const spot=spotNear(other);
+ if(spot)facePeer(spot,other);else toast('Рядом с игроком пока нет свободного места.');
+}
+function applyLiveMap(next){
+ if(!guest||exiting)return;
+ if(activity){
+  const {x,z,type,rotation}=activity.item;
+  if(!next.furniture.some(p=>p.x===x&&p.z===z&&p.type===type&&p.rotation===rotation)){
+   cancelInteraction();stopActivity(true);
+  }
+ }
+ homeLife.closeContext();nearbyItem=null;
+ petChanges.length=0;state=initializeForestTrail(next);rebuild();
+ if(!activity&&!canMove(player.x,player.z)){
+  const safe=spotNear(player)||findDrySpawn();
+  if(safe){
+   fishing?.cancel();clearInput();player.x=safe.x;player.z=safe.z;
+   toast('Здесь теперь постройка. Ты на свободном месте.');
+  }
+ }
+ updateCamera();updateInteraction();
+}
 function updateCutaway(dt){
  if(firstPerson){roofs.visible=state.roof;wallGroups.forEach(g=>g.scale.y=1);natureGroups.forEach(g=>g.visible=true);return;}
  const inside=isInside(state,player.x,player.z);roofs.visible=!inside&&state.roof;
@@ -784,13 +829,14 @@ function tick(time){
  for(const g of furnitureGroups){updateFurnitureOpen(g,g.userData.piece.open,dt);updateFurnitureMotion(g,mode==='play'?dt:0);}
  robotVacuums.update($('dialog[open]')?0:dt,{playing:mode==='play',player});
  const cleaningRobots=robotVacuums.getStatus();
- for(const d of doorLeaves){const open=mode==='play'&&(Math.hypot(player.x-d.x,player.z-d.z)<1.65||pets.isNear(d.x,d.z,1)||cleaningRobots.some(r=>Math.hypot(r.x-d.x,r.z-d.z)<1));d.leaf.rotation.y=THREE.MathUtils.damp(d.leaf.rotation.y,open?-Math.PI*.48:0,8,dt);}
+ for(const d of doorLeaves){const open=mode==='play'&&(Math.hypot(player.x-d.x,player.z-d.z)<1.65||multiplayer?.near(d.x,d.z)||pets.isNear(d.x,d.z,1)||cleaningRobots.some(r=>Math.hypot(r.x-d.x,r.z-d.z)<1));d.leaf.rotation.y=THREE.MathUtils.damp(d.leaf.rotation.y,open?-Math.PI*.48:0,8,dt);}
  pets.update(dt,time/1000,{playing:mode==='play'&&!$('dialog[open]'),mode,player,hand:avatar.getHandPosition()});
  wildlife.update(dt,{playing:mode==='play'&&!$('dialog[open]'),player});
  fishing.update(dt,{playing:mode==='play',paused:document.hidden||!!$('dialog[open]'),time:time/1000});
  if(petChanges.length){let next=state;for(const action of petChanges.splice(0))next=applyPiece(next,action);if(next!==state){state=next;rebuild();save();}}
  updatePetHud(dt);
  const lightState=daylight.update(dt,mode==='play'?player:view.target);if(mode==='build'){scene.fog.near=Math.max(35,view.distance*1.05);scene.fog.far=Math.max(110,view.distance*2.2);}$('#clock-label').textContent=lightState.label;document.body.classList.toggle('night',lightState.night>.5);forest.update({night:lightState.night,time:time/1000,camera,player,playing:mode==='play'});
+ multiplayer?.update(dt,mode==='play'&&moving);
  renderer.render(scene,camera);requestAnimationFrame(tick);
 }
 rebuild();resize();updateViewControl();updateHint();selectPiece('floor');
@@ -816,6 +862,22 @@ if(savedPlayer){
 sessionReady=true;saveSession();
 if(worldLibrary.localOnly)toast('Мир сохранён на устройстве. Синхронизация продолжится при подключении.');
 const autosaveTimer=guest?null:setInterval(()=>{if(!exiting)saveSession();},10000);
+const multiplayer=createMultiplayer({
+ session:worldLibrary,scene,camera,avatar,player,applyMap:applyLiveMap,meet,
+ read:cue=>{
+  const packet=visiblePlayer(avatar,player,moving,mode==='build',activity?.y??(isInside(state,player.x,player.z)?.13:0),cue);
+  if(!guest)packet.hour=mode==='build'?(daylight.mode==='night'?22:14):Math.floor(daylight.state.hour*60)/60;
+  return packet;
+ },
+ followHost:owner=>daylight.follow(owner.hour),
+ separate:others=>{
+  const other=others.find(p=>Math.hypot(p.x-player.x,p.z-player.z)<.8);
+  if(other&&!activity&&!moving){
+   const spot=spotNear(other,others);if(spot)facePeer(spot,other);
+  }
+ },
+ closeVisit:()=>{toast('Владелец закрыл гостевой вход. Возвращаемся в меню.');setTimeout(exitToMenu,2000);}
+});
 requestAnimationFrame(tick);
 return {save:saveSession,exitToMenu};
 }

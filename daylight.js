@@ -57,5 +57,6 @@ export function createDaylight({scene,hemi,sunlight,storageBackend,onStorageErro
   return {night,mode:buildMode,label:`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,hour:playHour,visualHour,playing};
  }
  function morning(){playHour=8;buildMode='day';persist();}
- return {setFloors,setMode,setPlaying,morning,update,save:persist,get state(){return {mode:buildMode,hour:playHour,playHour};},get mode(){return buildMode;}};
+ function follow(hour){if(Number.isFinite(hour))playHour=wrapHour(hour);}
+ return {setFloors,setMode,setPlaying,morning,follow,update,save:persist,get state(){return {mode:buildMode,hour:playHour,playHour};},get mode(){return buildMode;}};
 }

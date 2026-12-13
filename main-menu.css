@@ -1,4 +1,6 @@
 body.main-menu-open{background:#edf0e2}
+.directory-status{margin:0 0 14px;padding:10px 13px;border-radius:12px;background:#f9edd5;color:#74552b;font-size:14px;line-height:1.5}
+.directory-status a{color:#325f46;font-weight:700}
 body.main-menu-open .game{display:none}
 .game-menu-button{width:46px;height:46px;background:#fffef9e8;border:1px solid #ffffffcc;box-shadow:var(--shadow);border-radius:15px;color:#365541}
 .game-menu-button svg{width:22px;height:22px}

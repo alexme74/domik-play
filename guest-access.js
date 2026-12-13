@@ -14,6 +14,7 @@ export function setupGuestAccess(session,clearInput){
    <div class="help-steps">
     <div><p><strong>Прогулка</strong>WASD — идти, Shift — бежать, пробел — прыжок. Перетаскивай мышь для осмотра. V переключает камеру.</p></div>
     <div><p><strong>В доме</strong>Подойди к предмету и нажми E. Можно сесть, поспать, взять еду, почитать или посмотреть телевизор. I открывает рюкзак.</p></div>
+    <div><p><strong>Вместе</strong>Нажми G или имя над персонажем. Можно подойти к игроку, помахать, улыбнуться или дать друг другу пять.</p></div>
     <div><p><strong>В лесу</strong>Погладь питомца клавишей E или позови собаку на прогулку клавишей L. У озера нажми F для рыбалки.</p></div>
    </div><button class="primary-button">Продолжить прогулку</button>`;
   return;
@@ -32,7 +33,7 @@ export function setupGuestAccess(session,clearInput){
   <h2 id="guest-title">Гостевой доступ</h2>
   <p class="guest-state"></p>
   <p>Когда вход открыт, любой игрок может гулять, пользоваться предметами и играть с питомцами без пароля. Строить и менять обстановку может только владелец.</p>
-  <p>Гости получают случайных персонажей. Твой рюкзак и прогресс им недоступны.</p>
+  <p>Вы видите друг друга и все изменения дома. Нажми G для встречи и жестов. У каждого свой рюкзак.</p>
   <label for="visit-link">Ссылка на прогулку</label>
   <input type="text" readonly class="main-menu-name" id="visit-link">
   <button type="button" class="copy-visit">Скопировать ссылку</button>
@@ -68,7 +69,7 @@ export function setupGuestAccess(session,clearInput){
   try{
    await session.setGuestAccess(!session.guestEnabled);
    refresh();
-   notice(session.guestEnabled?'Можешь отправить ссылку друзьям.':'Новые гости больше не смогут войти.');
+   notice(session.guestEnabled?'Можешь отправить ссылку друзьям.':'Вход закрыт. Гости вернутся в меню.');
   }catch(error){notice(error.message,true);}
   finally{busy=false;for(const node of form.elements)node.disabled=false;}
  };
