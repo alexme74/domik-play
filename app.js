@@ -1,4 +1,4 @@
-import {createAdventure} from './adventure.js?v=math1';
+import {createAdventure} from './adventure.js?v=ray1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
 import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=hp1';
 import {createTelevision} from './television.js?v=tv1';
@@ -22,7 +22,7 @@ import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
 import { createForest } from './forest.js?v=room2';
-import { createAvatar } from './avatar.js?v=math1';
+import { createAvatar } from './avatar.js?v=ray1';
 import { createHomeLife } from './home-life.js?v=tv1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
 import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
@@ -33,8 +33,8 @@ import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
-import { setupGuestAccess } from './guest-access.js?v=math1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=math1';
+import { setupGuestAccess } from './guest-access.js?v=ray1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=ray1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
 import { createWildlife } from './wildlife.js?v=tv1';
@@ -233,6 +233,7 @@ const pets=createPets({THREE,scene,box,blob,cylinder,canWalk,canTraverse:forest.
 const gadgets=createRoomGadgets({world:()=>state,playing:()=>mode==='play',refresh:refreshGadgets,
  bag:ids=>homeLife?.guestBag(ids)});
 const adventure=createAdventure({THREE,scene,avatar,player,world:()=>state,id:worldId,
+ camera,firstPerson:()=>firstPerson,
  opponents:()=>multiplayer?.opponents()||[],health:value=>needs?.setHealth(value),respawn:respawnPlayer,
  forest,free:canWalk,clearInput,clear:lineClear,box,blob,clearGroup,toast,
  groups:()=>furnitureGroups,vehiclePosition:item=>driving.position(item.carId)||vehicle(item),
@@ -668,8 +669,8 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==2)return;canvas.setPointerCapture(e.pointerId);
  if(e.button===0&&mode==='play'&&adventure.armed){
   getGround(e);
-  const id=adventure.pickPlayer(raycaster)||pickObject(e)?.userData?.piece?.carId;
-  if(id&&adventure.trigger(id)){drag=null;return;}
+  const point=adventure.pick(raycaster);
+  if(point&&adventure.trigger(point)){drag=null;return;}
  }
  drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false,button:e.button,pan:e.button===2||(mode==='build'&&(e.shiftKey||panMode))};hoverPointer={clientX:e.clientX,clientY:e.clientY};if(mode==='build'&&!expansionUI?.active&&PATH_BY_TYPE[selected]&&!drag.pan){drag.path=true;paintPath(e);}updateGhost();});
 canvas.addEventListener('pointerleave',()=>wheel=0);
@@ -1231,6 +1232,7 @@ function tick(time){
    if(canMove(player.x,player.z+dz))player.z+=dz;
    player.facing=Math.atan2(-dx,-dz);player.bob+=dt*(running?14:10);
   }
+  adventure.prepare();
   $('#location').textContent=isInside(state,player.x,player.z)?'Ты дома':getFishingSpot(player.x,player.z,{maxDistance:4})?'У озера':(player.x<0||player.x>16||player.z<0||player.z>16)?'В лесу':'На лесной поляне';updateCamera();avatar.update(player,dt,moving,activity?.y??(isInside(state,player.x,player.z)?.13:0));updateInteraction();updateCutaway(dt);
  }
  if(mode==='build'||$('dialog[open]'))driving.tick(dt,0,0,false,false);
@@ -1256,6 +1258,7 @@ function tick(time){
  const lightState=daylight.update(dt,mode==='play'?player:view.target);if(mode==='build'){scene.fog.near=Math.max(35,view.distance*1.05);scene.fog.far=Math.max(110,view.distance*2.2);}$('#clock-label').textContent=lightState.label;document.body.classList.toggle('night',lightState.night>.5);forest.update({night:lightState.night,time:time/1000,camera,player,playing:mode==='play'});
  multiplayer?.update(dt,mode==='play'&&moving);
  adventure.update(dt,mode==='play');
+ avatar.setView(mode==='play',firstPerson,player.riding);
  television.update(dt,camera);
  renderer.render(scene,camera);
  const controls=mode==='play'&&firstPerson&&activity?.ride&&!driving.passenger?driving.car:null;
@@ -1292,6 +1295,7 @@ multiplayer=createMultiplayer({live,pets,
   const packet=visiblePlayer(avatar,player,moving,mode==='build',activity?.y??(isInside(state,player.x,player.z)?.13:0),cue);
   if(activity?.ride||driving.autopilot&&mode==='play')packet.ride=driving.packet();
   if(activity?.ride&&Number.isFinite(player.aim))packet.aim=player.aim;
+  if(mode==='play'&&player.arcadeDirection)packet.arcadeDirection=player.arcadeDirection;
   if(driving.autopilot)packet.flights=driving.flights(mode==='build');
   if(activity?.chute)packet.canopy=true;
   if(!guest)packet.hour=mode==='build'?(daylight.mode==='night'?22:14):Math.floor(daylight.state.hour*60)/60;

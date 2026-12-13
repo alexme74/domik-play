@@ -48,8 +48,8 @@ export function puzzle(world,key){
 export const pack=()=>({kind:0,rounds:0,vest:false,helmet:false,ack:0,health:100,life:0,protectedUntil:0});
 export const recovery=20000;
 export const protection={vest:30,helmet:20};
-export function canCollect(bag,prize){
- if(prize==='weapon')return !bag.kind;
+export function canCollect(bag,prize,kind){
+ if(prize==='weapon')return !bag.kind||!!equipment[kind-1]&&bag.kind!==kind;
  if(prize==='ammo')return bag.rounds<999;
  return (prize==='vest'||prize==='helmet')&&!bag[prize];
 }
@@ -67,10 +67,10 @@ function hit(target,power,count,now){
  respawn(target,now);
 }
 function respawn(target,now,trap=false){
- Object.assign(target,{health:100,life:(target.life||0)+1,protectedUntil:now+3000,kind:0,vest:false,helmet:false});
+ Object.assign(target,{health:100,life:(target.life||0)+1,protectedUntil:now+3000,kind:0,rounds:0,vest:false,helmet:false});
  delete target.flash;
  delete target.nextPulse;
- if(trap){target.rounds=0;target.trapLife=target.life;}
+ if(trap)target.trapLife=target.life;
  else delete target.trapLife;
 }
 
@@ -102,7 +102,9 @@ export function advance(game,bag,request,world,now,opponent,seat){
    }
    return true;
   }
-  if(!canCollect(bag,chest.prize))return true;
+  if(!canCollect(bag,chest.prize,chest.kind))return true;
+  // Only replace the specific item the player agreed to give up.
+  if(chest.prize==='weapon'&&bag.kind&&request[5]!==bag.kind)return true;
   game.opened.push(id);
   if(chest.prize==='weapon'){bag.kind=chest.kind;bag.nextPulse=now;}
   else if(chest.prize==='ammo')bag.rounds=Math.min(999,bag.rounds+chest.ammo);
@@ -114,7 +116,11 @@ export function advance(game,bag,request,world,now,opponent,seat){
   if(!player&&!/^[a-zA-Z0-9_-]{0,36}$/.test(id))return true;
   const count=Math.min(bag.rounds,arg),style=equipment[bag.kind-1];
   if(!count)return true;
-  const target=player&&opponent?.(player[1]);
+  const path=value;
+  if(path!==undefined&&(!Array.isArray(path)||path.length!==6||
+   !path.every(n=>Number.isFinite(n)&&Math.abs(n)<100100)||
+   Math.hypot(path[0]-path[3],path[1]-path[4],path[2]-path[5])>26.01))return true;
+  const target=player&&opponent?.(player[1],path);
   if(player&&(!target||target===bag||(target.life||0)!==Number(player[2])||target.protectedUntil>now))return true;
   // The network may deliver several inputs together after a slow poll.
   if(opponent){
@@ -124,6 +130,7 @@ export function advance(game,bag,request,world,now,opponent,seat){
    bag.nextPulse=start+count*step;
   }
   bag.flash=[seq,id,bag.kind,now];
+  if(path)bag.flash.push(path);
   bag.rounds-=count;if(!bag.rounds)bag.kind=0;
   if(target){
    hit(target,style.power,count,now);

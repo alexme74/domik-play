@@ -1,4 +1,4 @@
-import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=math1';
+import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=ray1';
 import {getWorldTiles,tileOrigin} from './map-expansion.js?v=ride2';
 
 // Scatter each wave deterministically so that a late join sees the same chests.
@@ -105,21 +105,24 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
     tabs.forEach(b=>b.disabled=true);input.readOnly=true;
     claim(['loot',current,mode,answer]);return;
    }
-   const available=canCollect(bag,q.prize);
+   const available=canCollect(bag,q.prize,q.kind);
+   const replace=available&&q.prize==='weapon'&&bag.kind;
    const [icon,name,detail,unavailable]={
-    weapon:['⭐',equipment[q.kind-1]?.name,bag.rounds?'Запас патронов · '+bag.rounds:'Патроны ищи в других сундуках','У тебя уже есть оружие'],
+    weapon:['⭐',equipment[q.kind-1]?.name,bag.rounds?'Запас патронов · '+bag.rounds:'Патроны ищи в других сундуках','Такое оружие уже у тебя'],
     ammo:['🎒','Патроны × '+q.ammo,'Общий запас для любого оружия','Запас полон'],
     vest:['🦺','Бронежилет','Урон меньше на '+protection.vest+'%','Бронежилет уже надет'],
     helmet:['⛑️','Каска','Урон меньше на '+protection.helmet+'%','Каска уже надета']
    }[q.prize];
    dialog.innerHTML=`<form><div class="prize-icon" aria-hidden="true">${icon}</div><h2>${name}</h2>
    <p class="reward">${available?detail:unavailable}</p>
-   ${available?'<button class="collect" type="submit">'+(protection[q.prize]?'Надеть':'Забрать')+'</button>':''}
+   ${replace?'<p>Сейчас в руках «'+equipment[bag.kind-1].name+'». При замене прежнее оружие исчезнет, а патроны останутся.</p>':''}
+   ${available?'<button class="collect" type="submit">'+(replace?'Заменить оружие':protection[q.prize]?'Надеть':'Забрать')+'</button>':''}
    <button class="skip" type="button">Оставить в сундуке</button></form>`;
    $('.skip').onclick=()=>dialog.close();
    $('form').onsubmit=e=>{
     e.preventDefault();if(waiting||!available)return;
     const result=['loot',current,mode,answer];
+    if(replace)result.push(bag.kind);
     waiting=true;$('.collect').disabled=true;$('.collect').textContent='Забираем…';claim(result);
    };
   };

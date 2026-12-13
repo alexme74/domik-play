@@ -65,6 +65,11 @@ body.playing .game #player-needs{grid-template-columns:repeat(5,minmax(0,1fr))}
 #arcade-hud span{padding:9px 13px;border-radius:18px;background:#133641ea;white-space:nowrap;border-bottom:3px solid var(--prize)}
 #arcade-hud button{border:3px solid white;background:var(--prize);color:#163b49;cursor:pointer;pointer-events:auto;font:900 27px/1 system-ui;width:53px;height:53px;box-shadow:0 3px #19364577;border-radius:50%;touch-action:none}
 #arcade-hud button:active{transform:scale(.95)}
+.arcade-dot{position:fixed;z-index:3;width:7px;height:7px;box-sizing:border-box;pointer-events:none;transform:translate(-50%,-50%);border-radius:50%;background:#fff;box-shadow:0 0 0 1px #15352b99,0 1px 5px #10281a52}
+.arcade-dot.on-target{width:12px;height:12px;background:#ffc844;border:2px solid white}
+@media(min-width:981px) and (min-height:551px) and (pointer:fine){
+ body.first-person:not(.riding) #arcade-hud{left:22px;transform:none}
+}
 #arcade-hud meter{position:absolute;bottom:100%;left:5%;width:70%;height:12px}
 @media(max-height:520px){.treasure{padding:13px}.treasure .prize-icon{display:none}.treasure h2{font-size:21px;margin-bottom:4px}.treasure form{gap:5px}}
 @media(max-width:650px),(pointer:coarse){

@@ -1,3 +1,4 @@
+import {arcadeModel} from './arcade-models.js?v=ray1';
 import * as THREE from './vendor/three.module.js';
 import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=grove1';
 import {makeHoodie} from './hoodie.js?v=hood1';
@@ -8,7 +9,7 @@ import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
 import {addAvatarFace} from './avatar-face.js?v=grove1';
 
 import {makeCanopy} from './parachute.js?v=room2';
-import {equipment,canFireFrom} from './arcade-rules.js?v=math1';
+import {equipment,canFireFrom} from './arcade-rules.js?v=ray1';
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
 export function createAvatar({scene,appearance}){
@@ -148,6 +149,8 @@ export function createAvatar({scene,appearance}){
  const helmet=new THREE.Group(),vest=new THREE.Group(),prize=new THREE.Group();
  head.add(helmet);body.add(vest);held.add(prize);
  helmet.name='reward-helmet';vest.name='reward-vest';prize.name='arcade-prize';
+ // Rotate each collectible about the centre of its coloured body.
+ prize.position.z=-.05;
  helmet.visible=vest.visible=prize.visible=false;
  let gear={kind:0},gearBuilt=false;
  function setGear(next={}){
@@ -173,17 +176,10 @@ export function createAvatar({scene,appearance}){
     B(vest,x*.054,.217,.222,.125,.033,.019,'#c0b675').rotation.z=x*.42;
    }
    B(vest,0,.10,.191,.35,.043,.018,'#474c33');
-   for(const [i,style] of equipment.entries()){
-    const toy=new THREE.Group();prize.add(toy);toy.name='spark-'+(i+1);
-    const size=[.16,.24,.275,.225][i];
-    S(toy,0,-.04,-.048,.09,style.color,[.86,size/.09,.9]);
-    C(toy,0,-size*.91,-.05,.079,.067,.077,'#203e60',null,16);
-    C(toy,0,-size*.91-.042,-.05,.05,.05,.02,'#91f3fb',null,16);
-    S(toy,0,.038,-.103,.05,'#ffdb6c',[.95,1.45,.76]);
-    for(let j=0;j<=i;j++)B(toy,0,-j*.034,-.13,.073,.015,.017,'#f6fcff');
-   }
+   for(let kind=1;kind<=equipment.length;kind++)prize.add(arcadeModel(kind));
   }
   gear={kind,vest:!!next?.vest,helmet:!!next?.helmet};
+  prize.quaternion.identity();
   vest.visible=gear.vest;helmet.visible=gear.helmet;
   prize.visible=!!kind;prize.children.forEach((item,i)=>item.visible=i+1===kind);
   updateAccessories(getOutfit(avatar.userData.outfit,look.sex));
@@ -331,6 +327,8 @@ export function createAvatar({scene,appearance}){
  }
  function carry(player,riding){
   const passenger=riding&&player.passenger;
+  const lift=!riding&&player.arcadeDirection;
+  const slope=lift?THREE.MathUtils.clamp(player.arcadeDirection[1],-.65,.57):0;
   const offset=Number.isFinite(player.aim)?player.aim-player.facing:0;
   const turn=Math.atan2(Math.sin(offset),Math.cos(offset));
   if(passenger){
@@ -341,14 +339,34 @@ export function createAvatar({scene,appearance}){
   }
   if(gear.kind===1){
    const aim=riding&&!passenger?THREE.MathUtils.clamp(turn,-.86,.38):0;
-   arms[1].arm.rotation.set(riding?1.31:.98,aim,riding?.12:.035,'YXZ');
+   arms[1].arm.rotation.set(riding?1.31:lift?1.62+slope*.92+.1*seniority:.98,lift?.18:aim,riding?.12:.035,'YXZ');
    arms[1].elbow.rotation.x=riding?.39:.58;
   }else{
-   const drop=riding?.048:.105;
-   reach(arms[1],.041,drop,.254);
-   reach(arms[0],-.038,drop-.038,.354);
+   const drop=riding?.048:lift?-.118-.24*slope-.018*seniority:.105;
+   reach(arms[1],lift?.067:.041,drop,.254);
+   reach(arms[0],lift?(female?.034:.028):.004,drop-(female?.017:.03)-.08*slope,lift?.33:.365);
    held.quaternion.copy(arms[1].arm.quaternion).multiply(arms[1].elbow.quaternion).invert().multiply(carryRotation);
   }
+ }
+ const localForward=new THREE.Vector3(0,-1,0),localDirection=new THREE.Vector3(),inverse=new THREE.Matrix4();
+ function prizePivot(out){
+  if(!gear.kind||!held.visible||!prize.visible)return false;
+  prize.getWorldPosition(out);
+  return true;
+ }
+ function pointPrize(direction){
+  held.updateWorldMatrix(true,false);
+  localDirection.copy(direction).transformDirection(inverse.copy(held.matrixWorld).invert());
+  prize.quaternion.setFromUnitVectors(localForward,localDirection);
+ }
+ function arcadeRay(){
+  if(!gear.kind||!held.visible||!prize.visible)return null;
+  const tip=prize.children[gear.kind-1].userData.tip;
+  prize.updateWorldMatrix(true,false);
+  const ray=new THREE.Ray();
+  ray.origin.set(0,tip,0).applyMatrix4(prize.matrixWorld);
+  ray.direction.copy(localForward).transformDirection(prize.matrixWorld);
+  return ray;
  }
  function update(player,dt,moving,floorY=0){
   dt=Number.isFinite(dt)?Math.max(0,dt):0;
@@ -427,7 +445,11 @@ export function createAvatar({scene,appearance}){
   held.visible=pose!=='lie'&&!gliding&&(!riding||carrying);
   prize.visible=carrying;
   if(heldItem)heldItems[heldItem].visible=!carrying&&!riding;
-  if(carrying)carry(player,riding);
+  if(carrying){
+   carry(player,riding);
+   if(player.arcadeDirection)pointPrize(localDirection.fromArray(player.arcadeDirection));
+   else prize.quaternion.identity();
+  }
   else if(heldItem&&held.visible){
    arms[1].arm.rotation.x=.48;
    arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;
@@ -468,10 +490,20 @@ export function createAvatar({scene,appearance}){
   }
  }
  setOutfit(DEFAULT_OUTFIT);setPose(null);setHeldItem(null);clearGesture();
+ // In first person draw the same animated hands and prop as other players see.
+ let armsOnly=false;
+ function setView(playing,first,riding){
+  const showArms=!!(playing&&first&&!riding&&prize.visible&&held.visible&&gear.kind);
+  avatar.visible=playing&&(!first||showArms);
+  if(showArms===armsOnly)return;
+  armsOnly=showArms;
+  avatar.traverse(node=>{if(node.isMesh)node.layers.mask=armsOnly?0:1;});
+  if(armsOnly)for(const {elbow} of arms)elbow.traverse(node=>{if(node.isMesh)node.layers.mask=1;});
+ }
  const handPosition=new THREE.Vector3(),rodTipPosition=new THREE.Vector3();
  // The leash uses the left hand; food and books stay in the right hand.
  function getHandPosition(){avatar.updateWorldMatrix(true,true);return arms[0].elbow.localToWorld(handPosition.set(0,-.205,0));}
  function getRodTipPosition(){avatar.updateWorldMatrix(true,true);return rodTip.getWorldPosition(rodTipPosition);}
  const eyeHeight={stand:heightScale*(AVATAR_EYE_HEIGHT.stand+youth*.038),sit:heightScale*(AVATAR_EYE_HEIGHT.sit+youth*.038),lie:AVATAR_EYE_HEIGHT.lie};
- return {group:avatar,eyeHeight,heightScale,update,setOutfit,setPose,setGear,setHeldItem,getHandPosition,getRodTipPosition,playGesture,clearGesture,get gesture(){return gesture?.type||null;}};
+ return {group:avatar,eyeHeight,heightScale,update,setView,setOutfit,setPose,setGear,setHeldItem,getHandPosition,getRodTipPosition,prizePivot,pointPrize,arcadeRay,playGesture,clearGesture,get gesture(){return gesture?.type||null;}};
 }

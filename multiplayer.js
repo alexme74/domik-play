@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=math1';
+import {createAvatar} from './avatar.js?v=ray1';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -255,7 +255,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
    if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=seated.y;}
    const walking=!seated&&!p.canopy&&!p.pose&&pose.moving;
    if(walking)peer.bob+=dt*10;
-   model.update({...seated,aim:p.aim,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
+   model.update({...seated,aim:p.aim,arcadeDirection:p.arcadeDirection,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
    const neck=peer.dog&&pets?.neck(peer.dog);
    if(neck){
     if(!peer.line){
