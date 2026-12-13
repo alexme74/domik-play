@@ -1,5 +1,5 @@
 import { createEmptyWorld, validateState, countPieces } from './model.js';
-import { restoreLife } from './life.js?v=summer1';
+import { restoreLife } from './life.js?v=grove1';
 import { restoreNeeds } from './player-needs.js';
 
 export const WORLD_LIBRARY_PREFIX = 'domik-saved-world-v1:';

@@ -1,3 +1,4 @@
+import {fitOutfit} from './character-rules.js';
 export const DEFAULT_OUTFIT='forest-explorer';
 // Saved games keep an id, not a mutable copy of these visual definitions.
 const presets=[
@@ -8,6 +9,8 @@ const presets=[
  ['bear-club','Медвежонок','Зверята','#fdba5c','#765540','#fcf1cf','hoodie','#cb8352','beanie','boots',{accent:'#96532f',mascot:'bear'}],
  ['space-crew','Космический клуб','Приключения','#5447a4','#2b326b','#58e0de','hoodie','#5475d2','cap','sneakers',{accent:'#65e9ec',motif:'planet'}],
  ['sun-daisy','Ромашки','Приключения','#3abcb6','#157a92','#ffcb51','dress','#f7cf73','wide','slippers',{accent:'#ffcb51',motif:'flower'}],
+ ['iris-dress','Лунный ирис','Нарядное','#8067c3','#6753a8','#644b95','dress',null,null,'slippers',{accent:'#ffe2a3',motif:'planet'}],
+ ['cherry-dress','Сакура','Нарядное','#e66c8c','#923c64','#bf435a','dress',null,null,'slippers',{accent:'#ffedc7',motif:'flower'}],
  ['thunder-club','Молния','Приключения','#2c6ed4','#142c65','#fc6b49','sport','#ec4d41','cap','sneakers',{accent:'#ffce4a',motif:'bolt',shorts:true}],
  ['coral-trail','Коралловый поход','Приключения','#f75167','#3c5374','#855433','jacket','#ffbd42','cap','boots',{accent:'#ffcc62',backpack:true}],
  ['rainbow-day','Радуга','Приключения','#57c7e1','#375c91','#fef2da','tee',null,null,'sneakers',{accent:'#fa8798',motif:'rainbow'}],
@@ -46,5 +49,6 @@ const presets=[
 ];
 export const OUTFITS=Object.freeze(presets.map(([id,label,category,top,bottom,shoes,style,hat=null,hatStyle=null,shoeStyle='sneakers',extra={}])=>Object.freeze({id,label,category,top,bottom,shoes,style,hat,hatStyle,shoeStyle,...extra})));
 const byId=new Map(OUTFITS.map(outfit=>[outfit.id,outfit]));
-export function normalizeOutfit(id){return byId.has(id)?id:DEFAULT_OUTFIT;}
-export function getOutfit(id){return byId.get(normalizeOutfit(id));}
+export function outfitsFor(sex){return OUTFITS.filter(o=>fitOutfit(o.id,sex)===o.id);}
+export function normalizeOutfit(id,sex){return byId.has(id)?fitOutfit(id,sex):DEFAULT_OUTFIT;}
+export function getOutfit(id,sex){return byId.get(normalizeOutfit(id,sex));}

@@ -1,7 +1,7 @@
-import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=summer1';
+import {FOODS,BOOKS,restoreLife,takeFood,eatFood,takeBook,takeGadget,removeGadget,holdItem,receiveFish as addFish} from './life.js?v=grove1';
 import {FISH} from './fishing-model.js';
-import {OUTFITS,normalizeOutfit} from './wardrobe.js?v=summer1';
-import {shirtIcon} from './tailor.js';
+import {outfitsFor,normalizeOutfit} from './wardrobe.js?v=grove1';
+import {shirtIcon} from './tailor.js?v=grove1';
 import {GADGETS} from './gadgets.js';
 
 export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
@@ -123,15 +123,16 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
   const selected=document.createElement('strong');selected.id='outfit-name';preview.append(canvas,selected);
   const chooser=document.createElement('div');chooser.className='outfit-chooser';const tabs=document.createElement('div');tabs.className='outfit-tabs';const grid=document.createElement('div');grid.className='outfit-grid';
   chooser.append(tabs,grid);layout.append(preview,chooser);content.append(layout);
-  const categories=['Все',...new Set(OUTFITS.map(o=>o.category))];
+  const available=outfitsFor(life.appearance?.sex);
+  const categories=['Все',...new Set(available.map(o=>o.category))];
   function draw(){
    tabs.replaceChildren(...categories.map(c=>{const b=button(c,()=>{category=c;draw();});b.setAttribute('aria-pressed',String(category===c));return b;}));
-   grid.replaceChildren(...OUTFITS.filter(o=>category==='Все'||o.category===category).map(o=>{
-    const b=button('',()=>{life={...life,outfit:normalizeOutfit(o.id)};persist();onGesture?.('change');draw();});b.setAttribute('aria-pressed',String(life.outfit===o.id));
+   grid.replaceChildren(...available.filter(o=>category==='Все'||o.category===category).map(o=>{
+    const b=button('',()=>{life={...life,outfit:normalizeOutfit(o.id,life.appearance?.sex)};persist();onGesture?.('change');draw();});b.setAttribute('aria-pressed',String(life.outfit===o.id));
     const swatches=document.createElement('span');swatches.className='outfit-sample';swatches.innerHTML=shirtIcon(o);
     const name=document.createElement('span');name.textContent=o.label;b.append(swatches,name);return b;
    }));
-   selected.textContent=OUTFITS.find(o=>o.id===life.outfit)?.label||'';renderOutfit(life.outfit,canvas);
+   selected.textContent=available.find(o=>o.id===life.outfit)?.label||'';renderOutfit(life.outfit,canvas);
   }
   draw();
  }

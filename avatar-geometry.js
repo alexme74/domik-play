@@ -5,13 +5,16 @@ import * as THREE from './vendor/three.module.js';
 const sphere=new THREE.SphereGeometry(1,20,14),shapes=new Map();
 function cached(key,build){if(!shapes.has(key))shapes.set(key,build());return shapes.get(key);}
 
-export function roundedBox(w,h,d){
- return cached(`box:${w}:${h}:${d}`,()=>{
-  const geometry=new THREE.BoxGeometry(w,h,d,4,4,4),position=geometry.attributes.position,normal=geometry.attributes.normal;
-  const r=Math.min(w,h,d)*.28,inner=new THREE.Vector3(w/2-r,h/2-r,d/2-r),p=new THREE.Vector3(),core=new THREE.Vector3(),n=new THREE.Vector3();
+export function roundedBox(w,h,d,roundness=.28){
+ return cached(`box:${w}:${h}:${d}:${roundness}`,()=>{
+  const geometry=new THREE.BoxGeometry(1,1,1,5,5,5),position=geometry.attributes.position,normal=geometry.attributes.normal;
+  const r=Math.min(w,h,d)*roundness,inner=new THREE.Vector3(w/2-r,h/2-r,d/2-r),n=new THREE.Vector3();
   for(let i=0;i<position.count;i++){
-   p.fromBufferAttribute(position,i);core.copy(p).clamp(inner.clone().negate(),inner);n.subVectors(p,core).normalize();
-   p.copy(core).addScaledVector(n,r);position.setXYZ(i,p.x,p.y,p.z);normal.setXYZ(i,n.x,n.y,n.z);
+   const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+   const round=a=>Math.sign(a)*Math.max(0,Math.abs(a)-.10001);
+   n.set(round(x),round(y),round(z)).normalize();
+   position.setXYZ(i,Math.sign(x)*inner.x+n.x*r,Math.sign(y)*inner.y+n.y*r,Math.sign(z)*inner.z+n.z*r);
+   normal.setXYZ(i,n.x,n.y,n.z);
   }
   return geometry;
  });

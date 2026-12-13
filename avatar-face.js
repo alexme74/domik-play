@@ -1,142 +1,216 @@
 import * as THREE from './vendor/three.module.js';
-import { HAIR_COLORS, SKIN_TONES, EYE_COLORS } from './appearance.js';
+import {HAIR_COLORS,SKIN_TONES,EYE_COLORS} from './appearance.js?v=grove1';
+import {strokeBundle} from './strands.js';
 
-const shade = (base, color, weight) => '#' + new THREE.Color(base).lerp(new THREE.Color(color), weight).getHexString();
-const eyeProfiles = {
-  almond: [.034, .020, .05], round: [.030, .026, 0],
-  narrow: [.034, .013, .03], lifted: [.033, .018, .23],
+const blend=(color,to,t)=>'#'+new THREE.Color(color).lerp(new THREE.Color(to),t).getHexString();
+const smooth=THREE.MathUtils.smoothstep;
+const eyeProfiles={
+ almond:[.035,.021,.06],round:[.032,.027,0],narrow:[.035,.015,.04],lifted:[.034,.020,.22]
 };
 
-// Local coordinates use the same neck pivot and forward direction as the game rig.
-export function addAvatarFace(body, S, look) {
-  const female = look.sex === 'female', young = Math.max(0, (18 - look.age) / 12);
-  const mature = THREE.MathUtils.smoothstep(look.age, 36, 82);
-  const skin = SKIN_TONES[look.skin][1], hair = HAIR_COLORS[look.hairColor][1];
-  const radiusX = (female ? .148 : .155) + .008 * young, radiusY = .193 - .012 * young;
-  const face = S(body,0,.71,0,1,skin,[radiusX,radiusY,.15]);
-  face.name = 'avatar-face';
-  const surface = (x,y) => -.15 * Math.sqrt(Math.max(0, 1 - (x/radiusX)**2 - ((y-.71)/radiusY)**2));
-  function line(points, radius, color) {
-    const curve = new THREE.CatmullRomCurve3(points.map(([x,y,depth=.002])=>new THREE.Vector3(x,y,surface(x,y)-depth)));
-    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve,16,radius,7,false),new THREE.MeshStandardMaterial({color,roughness:.8}));
-    body.add(mesh);
-    return mesh;
+// The head faces -Z. Use the same face surface for skin, expression and age details.
+export function addAvatarFace(body,S,look){
+ const female=look.sex==='female',age=look.age;
+ const young=1-smooth(age,14,24),mature=smooth(age,34,80),elder=smooth(age,55,80);
+ const skin=SKIN_TONES[look.skin][1],original=HAIR_COLORS[look.hairColor][1];
+ const silver=smooth(age,36,80);
+ const hair=blend(original,'#e6e4e1',.91*silver**1.8);
+ const rx=(female?.149:.156)+young*.005,ry=.19-.011*young,rz=.151;
+ const jaw=v=>1-(female?.235:.115)*smooth(-v,.15,1)+.037*young*(1-v*v);
+ const face=S(body,0,.71,0,1,skin,[rx,ry,rz]);
+ face.name='avatar-face';
+ face.userData={ownedGeometry:true,ownedMaterial:true,greyFraction:silver};
+ face.material=face.material.clone();face.material.vertexColors=true;
+ face.geometry=new THREE.SphereGeometry(1,40,32);
+ const p=face.geometry.attributes.position,tint=[];
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),v=p.getY(i),z=p.getZ(i);
+  p.setX(i,x*jaw(v));
+  const blush=Math.exp(-((Math.abs(x)-.49)**2/.043+(v+.19)**2/.017))*(z<0?1:0);
+  tint.push(1,1-blush*(female?.47:.28),1-blush*.28);
+ }
+ face.geometry.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+ face.geometry.computeVertexNormals();
+ function surface(x,y){
+  const v=(y-.71)/ry;
+  return -rz*Math.sqrt(Math.max(0,1-(x/(rx*jaw(v)))**2-v*v));
+ }
+ const features=strokeBundle(body,'face-details'),folds=strokeBundle(body,'age-lines',6);
+ const line=(coords,width,tone,finish=.22,bundle=features)=>{
+  bundle.stroke(coords.map(([x,y,d=.002])=>[x,y,surface(x,y)-d]),width,tone,finish,10,0);
+ };
+ const [width,baseHeight,tilt]=eyeProfiles[look.eyeShape];
+ const height=baseHeight*(1+.11*young-.12*elder)*(female?1.08:1);
+ const browColor=blend(original,'#382530',.4);
+ const brows=blend(browColor,'#cac4b8',.58*silver**2);
+ const ink=female?'#41252d':'#4b3027';
+ const lips=blend(skin,female?'#a8344f':'#752c2b',female?.71:.49);
+ const crease=blend(skin,'#321412',mature*.52);
+ const eyes=[];
+ for(const side of [-1,1]){
+  S(body,side*rx,.692,.004,.038,skin,[.55,1+.1*elder,.54]);
+  S(body,side*(rx+.008),.694,-.008,.023,blend(skin,'#a54836',.25),[.43,1,.48]);
+  if(female){
+   S(body,side*(rx+.001),.655,-.018,.010,'#d5a048');
+   S(body,side*(rx+.001),.644,-.019,.012,'#fff4dd',[.91,1.18,.87]).name='pearl';
   }
-  const [width,height,tilt] = eyeProfiles[look.eyeShape];
-  const browColor = shade(hair,'#241919',.5);
-  const shadow = shade(skin,'#3f1c18',.26);
-  const lips = shade(skin,'#68182c',.57);
-  for (const side of [-1,1]) {
-    S(body,side*radiusX,.695,.004,.04,skin,[.59,1,.54]);
-    S(body,side*(radiusX+.009),.694,-.008,.023,shade(skin,'#a54836',.25),[.43,1,.48]);
-    const x=side*.059, y=.712, eye = new THREE.Group();
-    eye.name=side===1?'left-eye':'right-eye';
-    eye.position.set(x,y,surface(x,y)-.001);
-    eye.rotation.order='YXZ';eye.rotation.y=-side*.39;eye.rotation.z=tilt*side;
-    body.add(eye);
-    const white=S(eye,0,0,0,1,'#fffaf1',[width,height,.009]);
-    white.name='eye-white';
-    const r=Math.min(height*.97,.021);
-    S(eye,0,0,-.0075,1,'#392d29',[.018,r,.0035]);
-    const iris=S(eye,0,0,-.009,1,EYE_COLORS[look.eyeColor][1],[.016,r*.91,.0036]);
-    iris.name='iris';
-    S(eye,0,0,-.012,1,'#242229',[.009,r*.71,.0022]);
-    S(eye,.006,r*.44,-.014,.0046,'#ffffff');
-    S(eye,-.006,-r*.46,-.014,.0021,'#ffeed9');
-    const lid=Array.from({length:7},(_,i)=>{
-      const ratio=i/3-1;
-      return [x+side*width*ratio,y+height*Math.sqrt(Math.max(0,1-ratio*ratio))+tilt*ratio*width,.002];
-    });
-    line(lid,female?.0026:.0019,browColor);
-    const browY=.758-mature*.009;
-    line([[side*.032,browY-.001],[side*.052,browY+.005],[side*.071,browY+.006],[side*.089,browY-.001]],
-      female?.004:.006,browColor);
-    if(mature>.1){
-      const tone=shade(skin,'#351611',mature*.4);
-      line([[side*.04,.685],[side*.057,.68],[side*.079,.683]],.0016,tone);
-      line([[side*.092,.705],[side*.102,.702],[side*.11,.698]],.0014,tone);
-      line([[side*.026,.653],[side*.039,.638],[side*.043,.619]],.0013,tone);
-    }
+  const x=side*.059,y=.712,eye=new THREE.Group();
+  eye.name=side===1?'left-eye':'right-eye';eyes.push(eye);
+  eye.position.set(x,y,surface(x,y)-.0015);
+  eye.rotation.order='YXZ';eye.rotation.y=-side*.39;eye.rotation.z=tilt*side;
+  body.add(eye);
+  S(eye,0,0,0,1,'#fffcf4',[width,height,.009]).name='eye-white';
+  const r=Math.min(height*.98,.023),w=Math.min(.018,r*1.05);
+  S(eye,0,0,-.007,1,'#39282b',[w*1.13,r,.0035]);
+  S(eye,0,0,-.009,1,EYE_COLORS[look.eyeColor][1],[w,r*.91,.0036]).name='iris';
+  S(eye,0,.001,-.012,1,'#201e2a',[w*.57,r*.69,.0022]);
+  S(eye,.006,r*.44,-.014,.0051,'#ffffff');S(eye,-.006,-r*.46,-.014,.0023,'#ffeed9');
+  const lashes=strokeBundle(eye,'eyelid',6);
+  const lid=Array.from({length:9},(_,i)=>{const a=Math.PI*i/8;return [-side*width*Math.cos(a),height*.95*Math.sin(a),-.006];});
+  lashes.stroke(lid,female?.0038:.0025,ink,.84,14,0);
+  if(female)for(let k=0;k<3;k++){
+   const a=.4+k*.32;
+   const u=side*width*Math.cos(a),v=height*Math.sin(a);
+   lashes.stroke([[u,v,-.006],[u+side*.005,v+.003,-.009],[u+side*(.012-.002*k),v+.009,-.011]],.0028,ink,.08,5,0);
   }
-  S(body,0,.692,-.145,.018,skin,[.72,1.32,.75]);
-  S(body,0,.674,-.156,.019,shade(skin,'#b05d3d',.11),[.96,.68,1-young*.25]);
-  for(const side of [-1,1])S(body,side*.009,.666,-.165,.004,shadow,[1,.55,1]);
-  line([[-.038,.642],[-.017,.630],[0,.627],[.017,.630],[.038,.642]],.0042,lips);
-  line([[-.016,.625],[0,.623],[.016,.625]],.0031,shade(skin,lips,.55));
-  return addHair(body,S,look.hair,hair,radiusX,radiusY,mature);
+  lashes.build();
+  const browY=.757-mature*.008;
+  line([[side*.029,browY-.003],[side*.046,browY+.002],[side*.069,browY+(female?.01:.006)],[side*.092,browY-.001]],female?.0047:.0066,brows,.19);
+  if(mature>.01){
+   const wrinkle=(pts,r)=>line(pts,r*(.3+.7*mature),crease,.08,folds);
+   wrinkle([[side*.038,.685],[side*.056,.678],[side*.081,.684]],.0021);
+   for(let n=0;n<(age>59?3:1);n++){
+    const v=.706+n*.004;
+    wrinkle([[side*.095,v],[side*.104,v-.004+n*.004],[side*.114,v-.012+n*.009]],.0019);
+   }
+   wrinkle([[side*.025,.661],[side*.042,.644],[side*.049,.624],[side*.05,.616]],.002);
+   if(elder>.04)wrinkle([[side*.04,.636],[side*.045,.621],[side*.041,.61]],.00165);
+  }
+  if(young>.2)for(const [u,v] of [[.048,.683],[.06,.676],[.077,.679],[.088,.67]]){
+   S(body,side*u,v,surface(u,v)-.001,.0027,blend(skin,'#714333',young*.65));
+  }
+ }
+ if(age>=47)for(let i=0;i<(age>=62?3:1);i++){
+  const y=.775+i*.012;
+  line([[-.064,y],[-.037,y+.005],[0,y+.003],[.036,y+.005],[.061,y]],.0017*mature,crease,.05,folds);
+ }
+ S(body,0,.691,-.144,.017,skin,[.67,1.32,.77]);
+ S(body,0,.673,-.155,.018,blend(skin,'#bc745d',.11),[female?.89:1,.68,.92+.14*mature-.18*young]);
+ for(const side of [-1,1])S(body,side*.009,.665,-.164,.0038,blend(skin,'#3f1c18',.43),[1,.55,1]);
+ const smile=.643-.004*mature;
+ line([[-.038,smile],[-.017,.634],[0,.632],[.017,.634],[.038,smile]],female?.0055:.004,lips,.44);
+ line([[-.025,.632],[0,.626],[.025,.632]],female?.0048:.003,blend(skin,lips,.74),.26);
+ line([[-.034,smile-.002],[0,.631],[.034,smile-.002]],.0021,'#682e32',.24);
+ features.build();folds.build();
+ const style=addHair(body,S,look.hair,hair,rx,ry,silver);
+ let elapsed=0;
+ return {style,animate(dt){
+  // One-shot editor renders and the first frame after resuming always show open eyes.
+  elapsed=dt>.3?0:(elapsed+dt)%4.3;
+  const open=1-.96*Math.max(0,1-Math.abs(elapsed-3.2)/.094);
+  for(const eye of eyes)eye.scale.y=open;
+ }};
 }
 
-function addHair(body,S,style,color,rx,ry,mature) {
-  const base=new THREE.Group(), crown=new THREE.Group(), lengths=new THREE.Group();
-  base.name='hair-'+style;crown.name='hair-crown';lengths.name='hair-lengths';
-  body.add(base,crown,lengths);
-  if(style==='bald')return ()=>{};
-  const light=shade(color,'#ffd69d',.075), deep=shade(color,'#24151c',.26);
-  const close=style==='buzz', thick=close?.005:.016;
-  // Fit the cap to the skull, with a higher hairline at the forehead and a low nape.
-  const cap=new THREE.SphereGeometry(1,48,24), pos=cap.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const a=(i%49)/48*Math.PI*2, front=Math.max(0, -Math.sin(a));
-    const edge=1.74+.51*Math.sin(a)-.17*front**2+.035*Math.cos(a*5);
-    const t=Math.floor(i/49)/24*edge;
-    pos.setXYZ(i,-(rx+thick)*Math.cos(a)*Math.sin(t),(ry+thick)*Math.cos(t),(.15+thick)*Math.sin(a)*Math.sin(t));
+function addHair(body,S,style,color,rx,ry,silver){
+ const base=new THREE.Group(),crown=new THREE.Group(),lengths=new THREE.Group();
+ base.name='hair-'+style;crown.name='hair-crown';lengths.name='hair-lengths';
+ body.add(base,crown,lengths);
+ if(style==='bald')return ()=>{};
+ const close=style==='buzz',thick=close?.005:.016;
+ const cap=new THREE.SphereGeometry(1,64,24),pos=cap.attributes.position,colors=[];
+ const root=new THREE.Color(color),grey=new THREE.Color('#f0ece7');
+ for(let i=0;i<pos.count;i++){
+  const a=(i%65)/64*Math.PI*2,front=Math.max(0,-Math.sin(a));
+  const edge=1.74+.51*Math.sin(a)-.17*front**2+.035*Math.cos(a*5);
+  const t=Math.floor(i/65)/24*edge;
+  pos.setXYZ(i,-(rx+thick)*Math.cos(a)*Math.sin(t),(ry+thick)*Math.cos(t),(.15+thick)*Math.sin(a)*Math.sin(t));
+  const greyAmount=Math.pow(Math.abs(Math.cos(a)),6)*silver*.63;
+  const strand=root.clone().lerp(grey,greyAmount).multiplyScalar(.91+.09*Math.cos(a*21));
+  colors.push(strand.r,strand.g,strand.b);
+ }
+ cap.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));cap.computeVertexNormals();
+ const scalp=new THREE.Mesh(cap,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.83}));
+ scalp.name='hairline';scalp.userData={ownedGeometry:true,ownedMaterial:true};
+ scalp.position.y=.71;scalp.castShadow=true;base.add(scalp);
+ if(close)return ()=>{};
+ const deep=blend(color,'#24151c',.23),light=blend(color,'#ffdab2',.046);
+ const tone=i=>i%3===0?deep:i%3===1?color:light;
+ const fringe=strokeBundle(crown,'swept-locks',12),locks=strokeBundle(lengths,'soft-locks',11);
+ const tied=['ponytail','bun','braid'].includes(style);
+ const flowing=['long','bob','waves'].includes(style);
+ for(const s of [-1,1]){
+  const temple=blend(color,'#eeeae3',.68*silver);
+  S(base,s*(rx-.009),.768,.009,.052,color,[.47,1.16,1.6]);
+  const tip=flowing||tied?.644:.709;
+  locks.stroke([[s*.111,.823,-.054],[s*.149,.777,-.047],[s*.153,.725,-.039],[s*.148,tip,-.046]],.022,temple,.19);
+  if(silver>.04)locks.stroke([[s*.138,.814,-.048],[s*.16,.775,-.039],[s*.16,tip,-.047]],.008,blend(color,'#fff',silver*.83),.12);
+ }
+ if(style==='curls'){
+  for(let row=0;row<3;row++){
+   const count=[14,10,6][row],radius=[.142,.113,.059][row];
+   for(let i=0;i<count;i++){
+    const a=i*2*Math.PI/count+row*.35;
+    S(crown,radius*Math.cos(a),.811+row*.051+Math.sin(i*3.5)*.009,radius*Math.sin(a),.056,tone(i),[1,1.06,1]);
+   }
   }
-  cap.computeVertexNormals();
-  const scalp=new THREE.Mesh(cap,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.89}));
-  scalp.position.y=.71;scalp.castShadow=true;base.add(scalp);
-  if(close)return ()=>{};
-  const back = style==='long'||style==='bob';
-  const tied = style==='ponytail'||style==='bun';
-  for(const side of [-1,1]){
-    S(base,side*(rx-.008),.762,.003,.052,color,[.49,1.13,1.65]);
-    if(mature>.15)S(base,side*(rx+.002),.763,-.036,.032,shade(color,'#e9e5d8',mature*.76),[.48,1.38,.94]);
+  for(let i=0;i<9;i++)S(lengths,.15*Math.cos(i*.394),.72,.15*Math.sin(i*.394),.049,tone(i),[1,1.35,1]);
+ }else if(flowing||tied||style==='swept'){
+  for(const s of [-1,1])for(let i=0;i<4;i++){
+   const z=i*.035;
+   fringe.stroke([[.039,.88,-.061+z],[s*.051,.893,-.079+z],[s*.117,.854,-.096+z],[s*.149,.798,-.065+z],[s*.151,.72,-.038+z]],.035,tone(i),.12,20);
   }
-  if(style==='curls'){
-    for(let row=0;row<3;row++){
-      const count=[14,10,6][row], radius=[.142,.113,.059][row];
-      for(let i=0;i<count;i++){
-        const a=i*2*Math.PI/count+row*.35;
-        S(crown,radius*Math.cos(a),.80+row*.05+Math.sin(i*3.5)*.009,radius*Math.sin(a),.054,i%4===0?light:color,[1,1.06,1]);
-      }
+  for(let i=0;i<3;i++)fringe.stroke([[.073,.876+i*.009,-.062],[.019,.835+i*.017,-.131],[-.084,.805+i*.015,-.131],[-.145,.765+i*.013,-.065]],.022,tone(i),.11,20);
+ }else{
+  for(let i=-3;i<=3;i++){
+   const x=i*.038;
+   fringe.stroke([[x,.865,-.012],[x+.01,.881-Math.abs(i)*.012,-.075],[x,.846-Math.abs(i)*.009,-.117],[x-.026,.784,-.151+Math.abs(x)*.41]],.035,tone(i+3),.08);
+  }
+ }
+ if(flowing){
+  const waves=style==='waves',bob=style==='bob';
+  for(let i=-7;i<=7;i++){
+   const a=i*.267,x=.155*Math.sin(a),z=.152*Math.cos(a);
+   const bottom=(bob?.523:waves?.351:.32)+.018*Math.cos(i*2)+.017*Math.abs(i);
+   const curve=[[x*.78,.845,z*.82],[x,.746,z],[x*1.04,.641,z+.012]];
+   if(waves){
+    curve.push([x*1.12,.565,z+.036],[x,.50,z+.066],[x*1.14,(.50+bottom)/2,z+.069],[x*.96,bottom,z+.03]);
+   }else curve.push([x*1.09,bottom+.064,z+.053],[x*.92,bottom,z+.042]);
+   locks.stroke(curve,.048,tone(i+7),.26,17,.105);
+  }
+  for(const s of [-1,1]){
+   const tips=waves?[[s*.156,.58,-.09],[s*.19,.519,-.137],[s*.149,.448,-.157],[s*.133,.398,-.144]]:[[s*.167,.61,-.065],[s*.147,.54,-.093]];
+   locks.stroke([[s*.117,.826,-.075],[s*.15,.742,-.09],[s*.167,.664,-.085],...tips],.025,blend(color,'#efeae5',silver*.43),.05,17);
+  }
+ }
+ if(tied){
+  if(style==='braid'){
+   for(let i=0;i<3;i++){
+    const pts=[];
+    for(let j=0;j<=22;j++){
+     const t=j/22,a=t*5*Math.PI+i*2*Math.PI/3;
+     pts.push([.046*Math.sin(a)*(1-.51*t),.722-.404*t,.162+.081*Math.sin(t*1.85)+.024*Math.cos(a)]);
     }
-    for(let i=0;i<9;i++)S(lengths,.15*Math.cos(i*.394),.72,.15*Math.sin(i*.394),.049,deep,[1,1.35,1]);
-  } else {
-    const swept=style==='swept'||style==='bob'||style==='long';
-    for(let i=-3;i<=3;i++){
-      const lock=S(crown,i*.038,.848-Math.abs(i)*.009,-.081,.056,i%3===0?light:color,
-        swept?[.8,1.39,1.2]:[.71,.94,1.32]);
-      lock.rotation.z=swept?-.84:-.25+i*.1;
-      lock.rotation.y=i*.19;
-      if(swept){lock.position.x+=.016;lock.position.y+=i*.007;}
-      if(tied){lock.position.y+=.018;lock.rotation.x=.65;}
-    }
+    locks.stroke(pts,.035,tone(i),.45,36);
+   }
+   for(const s of [-1,1])S(lengths,s*.04,.322,.25,.036,'#e86d84',[1.24,.8,.51]).rotation.z=s*.31;
+   S(lengths,0,.322,.255,.024,'#ffcc75');
+   locks.stroke([[0,.325,.24],[.013,.277,.222],[-.014,.226,.238]],.037,color,.12);
+  }else if(style==='ponytail'){
+   S(lengths,0,.789,.162,.066,'#e67a84',[1,.93,.55]);
+   for(let i=-2;i<=2;i++)locks.stroke([[0,.78,.156],[i*.026,.769,.216],[i*.023,.662,.242],[i*.024,.524,.21],[i*.015,.456,.245]],.042,tone(i+2),.09,18);
+  }else{
+   S(crown,0,.912,.076,.091,color,[1,.96,1]);
+   S(crown,0,.865,.074,.091,'#dd7c7e',[1,.21,1]);
+   S(lengths,0,.686,.169,.071,color).name='tied-hair';
   }
-  if(back){
-    const long=style==='long';
-    for(let i=-6;i<=6;i++){
-      const a=i*.298, length=(long?.235:.15)+.01*Math.cos(i*1.8);
-      const strand=S(lengths,.152*Math.sin(a),.828-length,.152*Math.cos(a),.052,
-        i%4===0?light:i%3===0?deep:color,[1,length/.052,1.03]);
-      strand.rotation.z=.08*Math.sin(a);strand.rotation.x=-.14;
-    }
-  }
-  if(tied){
-    const tie=S(lengths,0,.803,.17,.06,'#5e756c',[1,.86,.55]);
-    const tail=S(lengths,0,.714,.219,.079,color,[.97,2.05,.9]);
-    tail.rotation.x=-.3;
-    if(style==='bun'){
-      S(crown,0,.914,.074,.091,color,[1,.91,1]);
-      S(crown,0,.871,.071,.089,deep,[1,.33,1]);
-      tail.position.set(0,.728,.172);tail.scale.set(.078,.067,.064);
-      tie.visible=false;
-    }
-    tail.name='tied-hair';
-  }
-  return (hat,lying)=>{
-    crown.visible=!hat;
-    lengths.visible=!lying || !tied;
-    const lowBun=lengths.getObjectByName('tied-hair');
-    if(lowBun&&style==='bun')lowBun.visible=hat;
-    if(style==='long')lengths.scale.z=lying?.84:1;
-  };
+ }
+ fringe.build();locks.build();
+ const lowBun=lengths.getObjectByName('tied-hair');
+ return (hat,lying,pack)=>{
+  crown.visible=!hat;
+  lengths.visible=!lying||!tied;
+  if(lowBun)lowBun.visible=hat;
+  lengths.scale.z=lying?.76:pack&&(flowing||tied)?1.32:1;
+ };
 }

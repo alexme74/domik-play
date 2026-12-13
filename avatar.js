@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.js';
-import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=summer1';
-import {createFabric} from './tailor.js';
+import {DEFAULT_OUTFIT,getOutfit} from './wardrobe.js?v=grove1';
+import {createFabric} from './tailor.js?v=grove1';
 import {GADGETS,addGadgetVisual} from './gadgets.js';
-import {createSmoothAvatarPrimitives} from './avatar-geometry.js';
-import {normalizeAppearance,SKIN_TONES} from './appearance.js';
-import {addAvatarFace} from './avatar-face.js?v=summer1';
+import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
+import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
+import {addAvatarFace} from './avatar-face.js?v=grove1';
 
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
@@ -20,21 +20,23 @@ export function createAvatar({scene,appearance}){
  const C=(p,x,y,z,r1,r2,h,c,key,n=12)=>{const m=cylinder(p,x,y,z,r1,r2,h,c,n);return key?dress(m,key):m;};
  const S=(p,x,y,z,r,c,scale,key)=>{const m=blob(p,x,y,z,r,c,scale);return key?dress(m,key):m;};
  const look=normalizeAppearance(appearance),skin=SKIN_TONES[look.skin][1];
- const youth=Math.max(0,(18-look.age)/12),seniority=THREE.MathUtils.smoothstep(look.age,50,90);
- const heightScale=(1-youth*.27-seniority*.066)*(look.sex==='female'?.96:1);
- body.scale.x=look.sex==='female'?.92:1;
+ const female=look.sex==='female',youth=1-THREE.MathUtils.smoothstep(look.age,14,21),seniority=THREE.MathUtils.smoothstep(look.age,52,80);
+ const heightScale=(1-youth*.093-seniority*.058)*(female?.964:1);
+ body.scale.x=female?.9:1;
  avatar.userData.appearance=look;
- const torsoProfile=[[0,-.008],[.145,-.008],[.174,.004],[.177,.04],[.169,.075],[.178,.11],[.185,.17],[.204,.27],[.213,.34],[.205,.38],[.178,.409],[.12,.44],[.079,.445]];
+ const torsoProfile=female?
+ [[0,-.008],[.145,-.008],[.18,.004],[.181,.04],[.174,.075],[.166,.11],[.16,.17],[.174,.25],[.194,.329],[.19,.365],[.163,.397],[.112,.432],[.074,.445]]:
+ [[0,-.008],[.145,-.008],[.174,.004],[.177,.04],[.169,.075],[.178,.11],[.185,.17],[.204,.27],[.213,.34],[.205,.38],[.178,.409],[.12,.44],[.079,.445]];
  const torso=dress(new THREE.Mesh(new THREE.LatheGeometry(torsoProfile.map(([r,y])=>new THREE.Vector2(r,y)),32),new THREE.MeshStandardMaterial({color:'#db9950',roughness:.92})),'top');
  torso.name='tailored-torso';torso.scale.z=.69;torso.castShadow=true;torso.receiveShadow=true;body.add(torso);
  for(const side of [-1,1]){
-  const shoulder=S(body,side*.152,.36,.005,.095,'#db9950',[1.16,.75,1.04],'top');
+  const shoulder=S(body,side*(female?.144:.152),.354,.005,female?.088:.095,'#db9950',[1.16,.75,1.04],'top');
   shoulder.rotation.z=-side*.26;
  }
  S(body,0,-.015,0,.17,'#3c5c56',[1,.45,.7],'bottom');
- C(body,0,.49,0,.06,.074,.15,skin);
+ C(body,0,.49,0,female?.054:.06,female?.067:.074,.15,skin);
  const headPartsStart=body.children.length;
- const styleHair=addAvatarFace(body,S,look);
+ const face=addAvatarFace(body,S,look);
  const hats={cap:new THREE.Group(),beanie:new THREE.Group(),wide:new THREE.Group()};
  for(const [name,hat] of Object.entries(hats)){hat.name='hat-'+name;body.add(hat);}
  S(hats.cap,0,.865,.005,.18,'#648375',[1,.56,1],'hat');S(hats.cap,0,.84,-.15,.13,'#648375',[1.05,.10,.85],'hat');S(hats.cap,0,.966,.005,.018,'#648375',[1,.55,1],'hat');
@@ -61,7 +63,7 @@ export function createAvatar({scene,appearance}){
    }
   }
  }
- head.scale.set(1.12+youth*.17,1+youth*.17,1.03+youth*.15);
+ head.scale.set(1.13+youth*.078,1.04+youth*.063,1.05+youth*.062);
  head.scale.x/=body.scale.x;
  for(const part of body.children.slice(headPartsStart)){head.add(part);part.position.y-=.49;}body.add(head);
  const backpack=new THREE.Group();backpack.name='backpack';body.add(backpack);
@@ -71,7 +73,18 @@ export function createAvatar({scene,appearance}){
  const piping=dress(new THREE.Mesh(new THREE.TubeGeometry(hoodEdge,24,.008,6,false),new THREE.MeshStandardMaterial({roughness:1})),'accent');
  body.add(piping);
  const coat=C(body,0,-.04,0,.192,.222,.3,'#db9950','top',32);coat.scale.z=.72;coat.name='coat-hem';const coatScaleY=coat.scale.y;
- const skirt=C(body,0,-.075,0,.19,.29,.34,'#db9950','top',32);skirt.name='dress-skirt';
+ // Shape the pleats in the garment itself so that they follow sitting and resting poses.
+ const tiers=[[0,-.17],[.289,-.17],[.289,-.156],[.269,-.105],[.237,-.024],[.19,.101],[.182,.17]];
+ const fabricShape=new THREE.LatheGeometry(tiers.map(p=>new THREE.Vector2(...p)),72);
+ const coords=fabricShape.attributes.position;
+ for(let i=0;i<coords.count;i++){
+  const angle=Math.atan2(coords.getX(i),coords.getZ(i)),drop=THREE.MathUtils.clamp((.17-coords.getY(i))/.34,0,1);
+  const pleat=1+.068*Math.cos(12*angle)*drop**1.42;
+  coords.setXYZ(i,coords.getX(i)*pleat,coords.getY(i),coords.getZ(i)*pleat*.88);
+ }
+ fabricShape.computeVertexNormals();
+ const skirt=dress(new THREE.Mesh(fabricShape,new THREE.MeshStandardMaterial({roughness:.9})),'top');
+ skirt.name='dress-skirt';skirt.position.y=-.075;skirt.castShadow=skirt.receiveShadow=true;body.add(skirt);
  const fabric=createFabric(THREE,torso,skirt);
  const sash=new THREE.Group();body.add(sash);const belt=C(sash,0,.088,0,.19,.197,.047,'#fff0cc','accent');belt.scale.z=.8;
  for(const side of [-1,1])S(sash,side*.039,.09,-.156,.04,'#fff0cc',[1.25,.91,.61],'accent');
@@ -105,7 +118,8 @@ export function createAvatar({scene,appearance}){
  }
  const arms=[],legs=[];
  for(const side of [-1,1]){
-  const arm=new THREE.Group();arm.name=side<0?'left-arm':'right-arm';arm.position.set(side*.226,.345,0);body.add(arm);
+  const arm=new THREE.Group();arm.name=side<0?'left-arm':'right-arm';arm.position.set(side*(female?.217:.226),.345,0);body.add(arm);
+  if(female)arm.scale.set(.91,1,.91);
   S(arm,0,-.006,0,.078,'#db9950',[1,.94,1],'top');
   S(arm,0,-.095,0,.066,skin,[1,1.75,.97]);const sleeve=C(arm,0,-.095,0,.077,.068,.20,'#db9950','top');
   const elbow=new THREE.Group();elbow.name=side<0?'left-elbow':'right-elbow';elbow.position.y=-.22;arm.add(elbow);S(elbow,0,0,0,.054,skin,[1,1,.95]);C(elbow,0,-.085,0,.056,.043,.18,skin);const cuff=C(elbow,0,-.075,0,.065,.055,.17,'#db9950','top');
@@ -116,7 +130,9 @@ export function createAvatar({scene,appearance}){
   for(let finger=0;finger<4;finger++){const x=(finger-1.5)*.018;S(elbow,x,-.259+(finger===0||finger===3?.006:0),-.005,.009,skin,[1,2.8,.9]);}
   const thumb=S(elbow,side*.043,-.22,-.02,.027,skin,[.6,1,.65]);thumb.rotation.z=side*.4;
   const joint=S(elbow,0,.011,0,.066,'#db9950',[1,1.09,1],'top');
-  arms.push({arm,elbow,sleeve,cuff,wrist,joint,bands,sleeveScaleY:sleeve.scale.y});
+  const puffSleeve=S(arm,0,-.042,0,.093,'#db9950',[1,1.18,1],'top');
+  const ribbon=C(arm,0,-.124,0,.079,.073,.02,'#fff0cc','accent');
+  arms.push({arm,elbow,sleeve,cuff,wrist,joint,bands,puffSleeve,ribbon,sleeveScaleY:sleeve.scale.y});
   const leg=new THREE.Group();leg.name=side<0?'left-thigh':'right-thigh';leg.position.set(side*.10,0,0);rig.add(leg);const thigh=C(leg,0,-.115,0,.084,.071,.23,'#3c5c56','bottom');thigh.scale.z=1.12;
   const knee=new THREE.Group();knee.name=side<0?'left-knee':'right-knee';knee.position.y=-.23;leg.add(knee);S(knee,0,0,-.005,.066,skin,[.95,1,1.1]);C(knee,0,-.11,0,.064,.052,.22,skin);const trouser=C(knee,0,-.105,0,.074,.064,.22,'#3c5c56','bottom');trouser.scale.z=1.12;
   const boot=C(knee,0,-.185,-.012,.08,.079,.11,'#e9d9bd','shoes');
@@ -220,14 +236,17 @@ export function createAvatar({scene,appearance}){
  function updateAccessories(outfit){
   const hasHat=pose!=='lie'&&!!outfit.hat;
   for(const [style,hat] of Object.entries(hats))hat.visible=hasHat&&outfit.hatStyle===style;
-  styleHair(hasHat,pose==='lie');
+  face.style(hasHat,pose==='lie',!pose&&!!outfit.backpack);
   backpack.visible=!pose&&!!outfit.backpack;
  }
  function setOutfit(id){
-  const outfit=getOutfit(id);avatar.userData.outfit=outfit.id;
+  const outfit=getOutfit(id,look.sex);avatar.userData.outfit=outfit.id;
   for(const key of Object.keys(palette))for(const mesh of palette[key])mesh.material.color.set(outfit[key]||outfit.accent||'#f3dfb7');
   for(const seam of seams)seam.material.color.set(outfit.top).multiplyScalar(.74);
-  for(const fold of folds)fold.material.color.set(outfit.top).multiplyScalar(.93);
+  for(const fold of folds){
+   fold.material.color.set(outfit.top).multiplyScalar(.93);
+   fold.visible=outfit.style!=='dress';
+  }
   updateAccessories(outfit);
   hood.visible=outfit.style==='hoodie';coat.visible=outfit.style==='coat';skirt.visible=outfit.style==='dress';
   fabric(outfit);sash.visible=skirt.visible;ties.visible=piping.visible=hood.visible;
@@ -239,14 +258,18 @@ export function createAvatar({scene,appearance}){
   collar.visible=['jacket','coat','suit','pajamas'].includes(outfit.style);neckRib.visible=!collar.visible;
   if(outfit.scarf)scarf.traverse(part=>{if(part.isMesh)part.material.color.set(outfit.scarf);});
   const shortSleeves=['tee','sport','dress','overalls'].includes(outfit.style);
-  for(const a of arms){a.cuff.visible=a.joint.visible=a.wrist.visible=!shortSleeves;a.sleeve.scale.y=a.sleeveScaleY*(shortSleeves?.7:1);}
+  for(const a of arms){
+   a.puffSleeve.visible=a.ribbon.visible=skirt.visible;
+   a.cuff.visible=a.joint.visible=a.wrist.visible=!shortSleeves;
+   a.sleeve.scale.y=a.sleeveScaleY*(shortSleeves?.7:1);
+  }
   for(const l of legs){l.trouser.visible=!outfit.shorts;l.boot.visible=outfit.shoeStyle==='boots';l.lace.visible=outfit.shoeStyle==='sneakers';}
   return outfit.id;
  }
  function setPose(next){
   pose=['sit','lie'].includes(next)?next:null;avatar.userData.pose=pose;ring.visible=!pose;
   if(pose){lastJumpHeight=0;landingTime=0;}
-  updateAccessories(getOutfit(avatar.userData.outfit));
+  updateAccessories(getOutfit(avatar.userData.outfit,look.sex));
  }
  function setHeldItem(type){heldItem=Object.hasOwn(heldItems,type)?type:null;for(const [name,item] of Object.entries(heldItems))item.visible=name===heldItem;avatar.userData.heldItem=heldItem;}
  function update(player,dt,moving,floorY=0){
@@ -260,11 +283,13 @@ export function createAvatar({scene,appearance}){
   avatar.position.set(player.x,floorY+.015+jumpHeight,player.z);
   ring.position.y=.025-jumpHeight;
   const target=player.facing??player.yaw??0,delta=Math.atan2(Math.sin(target-avatar.rotation.y),Math.cos(target-avatar.rotation.y));avatar.rotation.y=pose?target:avatar.rotation.y+delta*Math.min(1,dt*13);
-  const swing=moving&&!pose?Math.sin(player.bob)*.6:0;
+  face.animate(dt);
+  const swing=moving&&!pose?Math.sin(player.bob)*(.59+.04*youth-.095*seniority):0;
   rig.scale.setScalar(heightScale*(pose==='lie'?.68:1));rig.position.set(0,pose==='lie'?.17:pose==='sit'?.025:.57*heightScale,pose==='lie'?-.21:0);rig.rotation.set(pose==='lie'?Math.PI/2:0,0,0);
   body.position.y=moving&&!pose?Math.abs(Math.sin(player.bob))*.018:Math.sin((player.bob||0)*.5)*.002;body.rotation.x=pose==='sit'?.045:moving&&!pose?.035:0;
   body.rotation.y=moving&&!pose?Math.sin(player.bob)*.035:0;body.rotation.z=moving&&!pose?Math.sin(player.bob)*.025:0;
-  head.rotation.set(0,0,0);held.rotation.set(0,0,0);
+  if(!pose)body.rotation.x-=.105*seniority;
+  head.rotation.set(pose?0:.068*seniority,0,0);held.rotation.set(0,0,0);
   // Fabric folds over the bent legs instead of cutting through the cushion.
   skirt.rotation.x=pose==='sit'?Math.PI/2:0;skirt.position.set(0,pose==='sit'?.10:-.075,pose==='sit'?-.10:0);
   skirt.scale.set(pose==='sit'?.8:1,1,pose==='sit'?.32:pose==='lie'?.62:1);

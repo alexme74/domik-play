@@ -1,5 +1,5 @@
-import { DEFAULT_OUTFIT, normalizeOutfit } from './wardrobe.js?v=summer1';
-import { normalizeAppearance } from './appearance.js';
+import { DEFAULT_OUTFIT, normalizeOutfit } from './wardrobe.js?v=grove1';
+import { normalizeAppearance } from './appearance.js?v=grove1';
 import { GADGETS } from './gadgets.js';
 import { FISH } from './fishing-model.js';
 
@@ -25,8 +25,8 @@ export function restoreLife(raw){
  for(const gadget of GADGETS){const n=raw.gadgets?.[gadget.id];if(Number.isInteger(n)&&n>0)life.gadgets[gadget.id]=Math.min(20,n);}
  for(const fish of FISH){const record=raw.fish?.[fish.id];if(Number.isInteger(record?.count)&&record.count>0&&Number.isFinite(record.bestWeight))life.fish[fish.id]={count:Math.min(999,record.count),bestWeight:Math.max(fish.minWeight,Math.min(fish.maxWeight,Math.round(record.bestWeight)))};}
  life.books=BOOKS.filter(b=>Array.isArray(raw.books)&&raw.books.includes(b.id)).map(b=>b.id);
- life.outfit=normalizeOutfit(raw.outfit);
  if(raw.appearance)life.appearance=normalizeAppearance(raw.appearance);
+ life.outfit=normalizeOutfit(raw.outfit,life.appearance?.sex);
  if(raw.held?.kind==='food'&&Object.hasOwn(life.food,raw.held.id))life.held={kind:'food',id:raw.held.id};
  if(raw.held?.kind==='book'&&life.books.includes(raw.held.id))life.held={kind:'book',id:raw.held.id};
  if(raw.held?.kind==='gadget'&&Object.hasOwn(life.gadgets,raw.held.id))life.held={kind:'gadget',id:raw.held.id};

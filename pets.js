@@ -343,6 +343,22 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     }
     if (parts.tail) parts.tail.rotation.y += Math.sin(clock * (pet.type === 'dog' ? 9 : 2.5)) * (pet.type === 'dog' ? .45 : .16);
     if (parts.head) {
+      const dog=pet.type==='dog',asleep=pet.action==='sleep';
+      const phase=clock+(dog?1.13:0);
+      const blink=asleep?.04:Math.min(1,.05+Math.abs((phase%3.7)-2.3)*9);
+      for(const {mesh,y,sy} of parts.eyes||[]){
+        mesh.scale.y=sy*blink;mesh.position.y=(dog?.031:.024)+(y-(dog?.031:.024))*blink;
+      }
+      if(parts.tongue){
+        parts.tongue.visible=!asleep&&!['eat','drink'].includes(pet.action);
+        parts.tongue.scale.y=.023+.006*Math.sin(phase*7)+(walking?.006:0);
+      }
+      for(const [i,pair] of (parts.ears||[]).entries()){
+        const twitch=dog?(walking?.17*Math.sin(clock*9):0):Math.pow(Math.max(0,Math.sin(phase*2+i)),19)*.15;
+        for(const ear of pair)ear.rotation.z=ear.userData.restAngle+(i?1:-1)*twitch;
+      }
+      if(parts.chestHeight)parts.body.scale.y=parts.chestHeight*(1+.022*Math.sin(phase*(asleep?2:3.5)));
+      if(!walking&&!asleep&&!pet.action)parts.head.rotation.y+=Math.sin(phase*1.4)*.16;
       if (walking) parts.head.rotation.x += Math.sin(clock*9)*.025;
       if (pet.action === 'eat' || pet.action === 'drink') parts.head.rotation.x += .35 + Math.sin(clock * 8) * .12;
       if (pet.voiceTimer > 0) parts.head.rotation.x -= .12;

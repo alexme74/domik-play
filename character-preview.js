@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { createAvatar } from './avatar.js?v=summer2';
+import { createAvatar } from './avatar.js?v=grove1';
 
 // Render only on interaction or resize. The preview and the world use the same rig.
 export function createCharacterPreview(canvas) {
@@ -44,7 +44,7 @@ export function createCharacterPreview(canvas) {
     const scale=model.heightScale;
     const ears=outfit==='bunny-club'?.18:0;
     const span=portrait ? Math.max(.81+ears,.65*height/width)*scale : Math.max(1.85+ears,.93*height/width)*Math.max(.83,scale);
-    const center=portrait ? (model.eyeHeight.stand-.015+ears/2) : span*.451;
+    const center=portrait ? (model.eyeHeight.stand-.015+ears/2) : span*.474;
     camera.top=span/2;camera.bottom=-span/2;
     camera.right=span*width/height/2;camera.left=-camera.right;
     camera.position.set(0,center+(portrait?.04:.38),-4);

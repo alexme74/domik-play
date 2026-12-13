@@ -1,6 +1,8 @@
 import { FURNITURE_BY_TYPE } from './catalog.js';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js';
+import {roundedBox} from './avatar-geometry.js?v=grove1';
+import {strokeBundle} from './strands.js';
 
 /** All interactive materials belong to this item, so toggling cannot affect a neighbour. */
 export function updateFurnitureVisual(group, on) {
@@ -36,7 +38,17 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
 }
 
 export function addFurnitureVisual(item, ctx) {
-  const {THREE,parent,box,blob,cylinder} = ctx;
+  const {THREE,parent,blob,cylinder} = ctx;
+  const padded=['chair','sofa','bed','petbed'].includes(item.type);
+  const box=(p,x,y,z,w,h,d,c,extra)=>{
+    const m=ctx.box(p,x,y,z,w,h,d,c,extra);
+    // Connected tables keep straight joining edges. Thin seams use plain boxes.
+    if(item.type!=='diningtable'&&Math.min(w,h,d)>=.035&&m.isMesh){
+      m.geometry=roundedBox(w,h,d,padded?.39:.16);
+      m.scale.setScalar(1);m.userData.sharedGeometry=true;
+    }
+    return m;
+  };
   const g = new THREE.Group();
   const meta = FURNITURE_BY_TYPE[item.type];
   g.position.set(item.x + .5,.13,item.z + .5);
@@ -56,7 +68,12 @@ export function addFurnitureVisual(item, ctx) {
   const frontDisk=(x,y,z,r,c,depth=.025)=>{const m=C(x,y,z,r,r,depth,c,20);m.rotation.x=Math.PI/2;return m;};
   const feet=(x=.28,z=.23,y=.075,h=.15)=>{for(const a of [-x,x])for(const b of [-z,z])B(a,y,b,.065,h,.065,walnut);};
   const handle=(x,y,z,w=.16)=>B(x,y,z,w,.035,.04,metal);
-  const faucet=(x,y,z)=>{C(x,y+.115,z,.022,.022,.23,metal);B(x,y+.23,z+.07,.045,.045,.16,metal);C(x,y+.20,z+.14,.023,.023,.065,metal);};
+  const faucet=(x,y,z)=>{
+    const arc=strokeBundle(g,'arched-faucet',10);
+    arc.stroke([[x,y,z],[x,y+.184,z],[x,y+.241,z+.062],[x,y+.227,z+.129],[x,y+.19,z+.14]],.022,metal,.94,16);
+    arc.build();C(x,y+.015,z,.044,.05,.03,metal,16);
+    for(const s of [-1,1])C(x+s*.099,y+.033,z,.032,.036,.055,s<0?'#d98875':'#83bac9',16);
+  };
   const water=(x,y,z,h=.18,r=.012)=>{const m=C(x,y,z,r,r,h,'#80d7e1',8);m.material=m.material.clone();m.material.transparent=true;m.material.opacity=.65;m.material.emissive.set('#275963');m.userData.ownedMaterial=true;g.userData.waterParts.push(m);return m;};
   const cabinet=(width=.8,height=.72,depth=.58)=>{B(0,height/2+.06,0,width,height,depth,cream);B(0,height+.095,0,width+.045,.075,depth+.045,oak);B(0,.045,0,width-.10,.09,depth-.08,walnut);};
   const hinge=(name,x,y,z,axis='y',opened=-1.65)=>{
@@ -97,11 +114,17 @@ export function addFurnitureVisual(item, ctx) {
   };
 
   switch(item.type){
-    case 'sofa':
-      B(0,.25,0,.84,.32,.67,'#c36e51');B(0,.55,-.27,.87,.50,.16,'#e59a79');
-      for(const x of [-.36,.36])B(x,.39,0,.14,.40,.73,'#e59a79');
-      for(const x of [-.17,.17]){B(x,.43,.04,.31,.14,.48,'#edac8e');const cushion=B(x,.62,-.12,.28,.26,.12,x<0?'#f7e3b5':'#7c9e82');cushion.rotation.x=-.14;}
-      feet(.29,.23,.07,.14);break;
+    case 'sofa':{
+      B(0,.25,0,.84,.32,.67,'#287578');B(0,.55,-.27,.87,.50,.17,'#4ba5a2');
+      for(const x of [-.37,.37])B(x,.39,0,.15,.42,.73,'#45a29b');
+      for(const s of [-1,1]){
+       B(s*.153,.43,.04,.306,.14,.49,'#79c6b6').name='seat-pad';
+       const cushion=B(s*.169,.625,-.123,.267,.269,.135,s<0?'#ffcb64':'#f59277');
+       cushion.rotation.x=-.17;cushion.rotation.z=-s*.13;
+       S(s*.169,.624,-.053,.024,'#fff2d2',[1,1,.39]);
+      }
+      B(0,.178,.336,.765,.012,.012,'#eac38d');feet(.29,.23,.07,.14);break;
+    }
     case 'table':
       C(0,.63,0,.41,.41,.075,'#d1a772',32);feet(.23,.23,.30,.60);
       C(.08,.72,0,.08,.06,.12,'#eee3c9');S(.08,.84,0,.09,'#6f9468',[1,1.5,1]);B(-.16,.68,.07,.18,.025,.24,'#be7965');break;
@@ -133,13 +156,24 @@ export function addFurnitureVisual(item, ctx) {
     }
     case 'bed':
       B(0,.18,0,.80,.25,.90,'#bd986e');B(0,.36,0,.76,.16,.86,'#f5ebd8');B(0,.47,.12,.78,.11,.57,'#749690');
-      B(0,.46,-.28,.52,.14,.20,'#fff3dc');B(0,.55,-.43,.83,.65,.07,'#be986c');B(0,.53,.32,.78,.02,.14,'#aac1aa');feet(.31,.34,.06,.12);break;
+      B(0,.46,-.28,.52,.14,.20,'#fff3dc');B(0,.55,-.43,.83,.65,.07,'#be986c');
+      B(0,.675,-.386,.71,.295,.070,'#ade0ca');
+      for(const x of [-.22,0,.22])S(x,.676,-.347,.021,'#f9f3d1',[1,1,.44]);
+      B(0,.531,.305,.758,.025,.147,'#ebae43');
+      for(const x of [-.30,-.15,0,.15,.30])B(x,.546,.303,.054,.006,.054,'#fff2ca').rotation.y=.785;
+      B(0,.526,-.099,.762,.025,.08,'#fef6e4');feet(.31,.34,.06,.12);break;
     case 'plant':
       C(0,.17,0,.19,.13,.34,'#cb8663');C(0,.34,0,.17,.17,.025,'#5d5740');C(0,.62,0,.025,.025,.60,'#57764b');
-      for(let i=0;i<6;i++){const a=i*2.4;S(Math.cos(a)*.13,.55+i*.07,Math.sin(a)*.13,.15,i%2?'#6c9565':'#91ad79',[.7,1.1,.7]);}break;
+      C(0,.31,0,.203,.192,.063,'#eb9d65',28);C(0,.214,0,.174,.169,.025,'#ffe3b2',28);
+      for(let i=0;i<11;i++){
+       const a=i*2.399,leaf=S(Math.cos(a)*.112,.493+i*.044,Math.sin(a)*.112,.17,['#418466','#82b562','#548e49'][i%3],[.47,1,.195]);
+       leaf.rotation.order='YXZ';leaf.rotation.y=Math.PI/2-a;leaf.rotation.x=1.11-.072*i;
+      }break;
     case 'chair':
-      feet(.22,.22,.15,.30);B(0,.34,0,.57,.18,.55,'#d9a168');B(0,.65,-.24,.60,.53,.13,'#d9a168');B(0,.46,.02,.44,.12,.42,'#a4b49a');
-      for(const x of [-.28,.28]){B(x,.54,0,.08,.10,.58,oak);B(x,.42,.22,.06,.24,.06,oak);}B(0,.70,-.155,.43,.28,.065,'#a4b49a');break;
+      feet(.22,.22,.15,.30);B(0,.34,0,.57,.18,.55,'#d9a168');B(0,.65,-.24,.60,.53,.13,'#d9a168');B(0,.46,.02,.45,.12,.42,'#68b8a4');
+      for(const x of [-.28,.28]){B(x,.54,0,.08,.10,.58,oak);B(x,.42,.22,.06,.24,.06,oak);}
+      B(0,.70,-.155,.43,.28,.065,'#68b8a4');
+      for(const x of [-.104,.104])S(x,.702,-.119,.019,'#fff3cf',[1,1,.43]);break;
     case 'wardrobe':{
       shell(.84,1.44,.50,oak);B(0,.79,-.22,.73,1.32,.012,'#87694d');
       B(0,.32,0,.75,.035,.43,oak);B(0,1.31,0,.75,.035,.43,oak);
@@ -154,7 +188,9 @@ export function addFurnitureVisual(item, ctx) {
       for(const side of [-1,1]){
         const door=hinge(side<0?'wardrobe-left-door':'wardrobe-right-door',side*.4,0,.26,'y',side*1.65);
         doorBox(door,-side*.195,.79,0,.38,1.33,.035,'#dab98b');doorBox(door,-side*.195,.79,.025,.31,1.22,.012,'#d3ae7b');
+        doorBox(door,-side*.195,.805,.039,.264,1.15,.018,'#f5d29c');
         doorBox(door,-side*.34,.79,.047,.025,.16,.035,walnut);
+        blob(door,-side*.34,.79,.083,.034,'#e5a742',[1,1,.86]);
       }
       B(0,1.50,0,.87,.065,.54,walnut);feet(.33,.18,.04,.08);break;
     }
@@ -230,7 +266,10 @@ export function addFurnitureVisual(item, ctx) {
       const salami=named(C(.14,.15,.10,.055,.055,.18,'#ac5e59',12),'fridge-sausage');salami.rotation.z=Math.PI/2;
       lit(B(0,1.425,.19,.15,.025,.06,'#e3f1c3'),'#e3f1c3',.7,'#c5d9c4');
       const door=hinge('fridge-door',-.295,0,.335);
-      box(door,.295,.77,0,.60,1.40,.055,'#d4e5d6');box(door,.295,1.065,.033,.57,.014,.01,'#a6beb1');
+      box(door,.295,.77,0,.60,1.40,.055,'#adddd0');box(door,.295,1.065,.033,.57,.014,.01,'#689d97');
+      for(const [x,y,tint] of [[.104,.903,'#f18470'],[.219,.841,'#ffcf52'],[.152,.742,'#4e97a8']]){
+       blob(door,x,y,.041,.041,tint,[1,1,.45]);blob(door,x-.008,y+.013,.059,.007,'#fffce1');
+      }
       box(door,.52,.91,.047,.035,.22,.04,metal);box(door,.52,1.22,.047,.035,.17,.04,metal);box(door,.17,1.29,.04,.12,.13,.014,'#e9c77c');
       for(const y of [.40,.75]){doorBox(door,.295,y,-.065,.48,.075,.085,white);for(const x of [.17,.39]){cylinder(door,x,y+.10,-.065,.034,.034,.16,x<.3?'#b9d5a1':'#e6b47a',10);}}
       lit(doorBox(door,.425,1.43,.034,.15,.045,.012,'#b9e8cf'),'#b9e8cf',.7);break;
@@ -334,7 +373,7 @@ export function addFurnitureVisual(item, ctx) {
       frontDisk(-.05,.19,.229,.026,metal);frontDisk(.05,.19,.229,.026,metal);break;
     case 'cat':
     case 'dog':{
-      const cat=item.type==='cat',fur=cat?'#bd976c':'#ba8859',darkFur=cat?'#876b4f':'#805e43',pale='#e9dcc5';
+      const cat=item.type==='cat',fur=cat?'#df8c4d':'#d99c58',darkFur=cat?'#ae5635':'#884429',pale='#fff0d4';
       // A single smooth sphere is reused by all of this animal's soft volumes.
       // The fur colours follow the anatomy instead of adding faceted polygons.
       const petSphere=new THREE.SphereGeometry(1,24,16);
@@ -381,6 +420,27 @@ export function addFurnitureVisual(item, ctx) {
         legs.push(leg);
       }
       const head=new THREE.Group();head.name='pet-head';head.position.set(0,cat?.49:.56,cat?.24:.22);g.add(head);
+      head.scale.setScalar(cat?1.14:1.085);
+      const eyes=[],ears=[];
+      function eyePart(side,x,y,z,r,c,scale,name){
+        const m=smooth(head,side*x,y,z,r,c,scale);
+        if(name)m.name=name;
+        eyes.push({mesh:m,y,sy:m.scale.y});
+        return m;
+      }
+      const tufts=strokeBundle(head,'cheek-fur');
+      for(const s of [-1,1]){
+       for(let k=0;k<4;k++){
+        const h=-.009-k*.016;
+        tufts.stroke([[s*.082,h,.042],[s*.119,h-.009,.068],[s*(.154-.007*k),h-.021,.059]],.013,k<2?fur:pale,.06,6);
+       }
+       if(cat){
+        for(let i=0;i<2;i++)tufts.stroke([[s*.112,.039-i*.025,.067],[s*.102,.022-i*.025,.089],[s*.087,.012-i*.025,.104]],.007,darkFur,.06,7);
+       }else{
+        tufts.stroke([[s*.008,.138,.01],[s*.02,.111,.095],[s*.005,.06,.137],[0,-.018,.15]],.017,pale,.58,12);
+       }
+      }
+      tufts.build();
       smooth(head,0,0,0,cat?.132:.145,fur,cat?[1,.94,.92]:[.95,1.02,1.03]);
       for(const side of [-1,1])smooth(head,side*(cat?.079:.088),-.031,.066,cat?.064:.075,fur,[.85,.86,.82]);
       if(cat){
@@ -388,9 +448,11 @@ export function addFurnitureVisual(item, ctx) {
         for(const side of [-1,1]){
           const ear=cylinder(head,side*.085,.075,-.032,.01,.01,.01,fur,6);ear.geometry.dispose();ear.geometry=new THREE.ExtrudeGeometry(outline,{depth:.035,bevelEnabled:true,bevelThickness:.009,bevelSize:.008,bevelSegments:4,steps:1,curveSegments:10});ear.rotation.z=-side*.17;ear.name='pet-ear';
           const inner=cylinder(head,side*.085,.087,.015,.01,.01,.01,'#bc9589',6);inner.geometry.dispose();inner.geometry=new THREE.ShapeGeometry(outline,10);inner.scale.set(.66,.70,1);inner.rotation.z=-side*.17;
-          smooth(head,side*.058,.024,.112,.031,'#5f5742',[1,.61,.43]);
-          smooth(head,side*.058,.024,.123,.023,'#8f9e63',[1,.82,.37]).name='pet-eye';
-          smooth(head,side*.058,.024,.131,.012,'#243630',[.38,1.22,.40]);smooth(head,side*.058-.006,.032,.136,.0055,white);
+          ears.push([ear,inner]);
+          eyePart(side,.058,.024,.112,.034,'#52352e',[1,.82,.43]);
+          eyePart(side,.058,.024,.123,.028,'#75c9a2',[1,.88,.37],'pet-eye');
+          eyePart(side,.058,.024,.131,.017,'#233439',[.71,1.22,.48]);
+          eyePart(side,.058-side*.006,.034,.14,.0075,'#fffefa');
           curve(head,[[side*.02,.077,.106],[side*.033,.107,.088],[side*.045,.12,.06]],.007,darkFur,.5);
         }
         smooth(head,0,-.073,.096,.042,pale,[.95,.55,.72]);
@@ -405,8 +467,11 @@ export function addFurnitureVisual(item, ctx) {
         for(const side of [-1,1]){
           const ear=smooth(head,side*.128,-.026,-.028,.102,darkFur,[.52,1.50,.69]);ear.rotation.z=side*.17;ear.name='pet-ear';
           const fold=smooth(head,side*.139,-.061,.021,.065,'#8f6650',[.50,1.32,.28]);fold.rotation.z=side*.17;
-          smooth(head,side*.061,.031,.126,.026,'#3e392f',[1,.81,.49]);smooth(head,side*.061,.031,.137,.017,'#714e31',[1,1,.48]).name='pet-eye';
-          smooth(head,side*.061,.031,.144,.011,'#1f2d2b',[1,1,.50]);smooth(head,side*.061-.005,.039,.15,.0065,white);
+          ears.push([ear,fold]);
+          eyePart(side,.061,.031,.126,.031,'#42302c',[1,.96,.49]);
+          eyePart(side,.061,.031,.137,.024,'#915939',[1,1,.48],'pet-eye');
+          eyePart(side,.061,.031,.144,.017,'#251d24',[1,1,.5]);
+          eyePart(side,.061-side*.006,.042,.153,.008,'#ffffff');
           smooth(head,side*.061,.070,.113,.036,'#d3a77c',[1,.39,.48]);
           smooth(head,side*.046,-.051,.155,.064,pale,[.94,.65,1.12]);
           for(const [x,y] of [[.042,-.05],[.056,-.065],[.032,-.069]])smooth(head,side*x,y,.210,.0036,'#8e7b64');
@@ -416,8 +481,10 @@ export function addFurnitureVisual(item, ctx) {
         for(const side of [-1,1])smooth(head,side*.018,-.026,.237,.008,'#172322',[1,.65,.50]);
         curve(head,[[-.064,-.081,.192],[-.033,-.092,.209],[0,-.095,.212],[.033,-.092,.209],[.064,-.081,.192]],.004,'#796251');
       }
-      const collar=C(0,cat?.409:.465,.185,.01,.01,.01,cat?'#799d92':'#a86750');collar.geometry.dispose();collar.geometry=new THREE.TorusGeometry(cat?.089:.115,.013,10,32);collar.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,.82,.57).normalize());collar.name='pet-collar';
-      smooth(g,0,cat?.36:.405,cat?.259:.285,.023,'#d6b26c',[.82,1,.38]);
+      const tongue=cat?null:smooth(head,0,-.109,.212,.029,'#f37e81',[.91,1.09,.31]);
+      if(tongue)tongue.name='dog-tongue';
+      const collar=C(0,cat?.399:.45,.182,.01,.01,.01,cat?'#22aca6':'#e95043');collar.geometry.dispose();collar.geometry=new THREE.TorusGeometry(cat?.104:.131,.017,10,32);collar.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(0,.82,.57).normalize());collar.name='pet-collar';
+      smooth(g,0,cat?.321:.358,cat?.274:.301,.031,'#ffbd45',[.91,1,.45]).name='name-tag';
       const tail=new THREE.Group();tail.name='pet-tail';tail.position.set(0,cat?.36:.40,-.29);g.add(tail);
       if(cat){
         curve(tail,[[0,0,0],[0,.07,-.10],[.015,.23,-.12],[.025,.36,-.07],[.055,.39,-.035]],.030,fur,.52).name='pet-tail-curve';
@@ -426,7 +493,8 @@ export function addFurnitureVisual(item, ctx) {
         curve(tail,[[0,0,0],[0,.065,-.10],[.015,.17,-.145],[.035,.25,-.12]],.046,fur,.35).name='pet-tail-curve';
         curve(tail,[[.020,.19,-.143],[.027,.225,-.134],[.035,.25,-.12]],.021,pale,.55);
       }
-      g.userData.petParts={head,tail,legs,body};
+      for(const pair of ears)for(const part of pair)part.userData.restAngle=part.rotation.z;
+      g.userData.petParts={head,tail,legs,body,eyes,ears,tongue,chestHeight:body.scale.y};
       for(const part of [head,tail,...legs]){part.userData.basePosition=part.position.clone();part.userData.baseRotation=part.rotation.clone();}
       break;
     }

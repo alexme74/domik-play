@@ -1,3 +1,5 @@
+import {strokeBundle} from './strands.js';
+
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;
 
@@ -8,9 +10,9 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
   group.name=`wild-${type}`;group.userData.wildlifeType=type;group.add(rig);rig.name='wildlife-rig';
   parent?.add(group);
   const shade=Math.abs(Math.floor(finite(variation)))%3;
-  const fur=(rabbit?['#9e8a70','#a3927c','#8a7b66']:['#ac6438','#9b5936','#ba7445'])[shade];
-  const pale=rabbit?'#ddd3bf':'#e3ceb0',dark=rabbit?'#5b5146':'#73432f',pink='#a38278';
-  const materials=new Map(),sphere=new THREE.SphereGeometry(1,20,14);
+  const fur=(rabbit?['#b59a80','#cebaa7','#9e938b']:['#cf6833','#ae502c','#e0883f'])[shade];
+  const pale=rabbit?'#fff2d8':'#ffe1b0',dark=rabbit?'#654b46':'#763522',pink='#d68983';
+  const materials=new Map(),sphere=new THREE.SphereGeometry(1,20,14),small=new THREE.SphereGeometry(1,10,7);
   const material=(color,gloss=false)=>{
     const key=color+(gloss?'gloss':'');
     if(!materials.has(key))materials.set(key,new THREE.MeshStandardMaterial({color,roughness:gloss?.26:.96,metalness:0}));
@@ -21,22 +23,29 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
     result.position.set(x,y,z);result.scale.set(...scale);result.name=name;
     result.castShadow=true;result.receiveShadow=true;parent.add(result);return result;
   };
-  const soft=(parent,x,y,z,sx,sy,sz,color,name='',gloss=false)=>mesh(parent,sphere,color,x,y,z,[sx,sy,sz],name,gloss);
+  const soft=(parent,x,y,z,sx,sy,sz,color,name='',gloss=false)=>mesh(parent,Math.max(sx,sy,sz)<.04?small:sphere,color,x,y,z,[sx,sy,sz],name,gloss);
   const pivot=(name,x,y,z)=>{const p=new THREE.Group();p.name=name;p.position.set(x,y,z);rig.add(p);return p;};
   const body=soft(rig,0,rabbit?.29:.255,-.035,rabbit?.17:.12,rabbit?.195:.148,rabbit?.29:.225,fur,'wildlife-body');
   soft(rig,0,rabbit?.20:.195,.045,rabbit?.137:.10,rabbit?.115:.095,rabbit?.23:.18,pale,'wildlife-belly');
   soft(rig,0,rabbit?.34:.30,.125,rabbit?.13:.105,rabbit?.15:.13,rabbit?.14:.13,fur,'wildlife-chest');
   const head=pivot('wildlife-head',0,rabbit?.445:.365,rabbit?.235:.185);
+  head.scale.setScalar(rabbit?1.085:1.115);
+  const whiskers=strokeBundle(head,'wildlife-whiskers',5);
+  for(const s of [-1,1])for(let i=-1;i<=1;i++){
+    const w=rabbit?.032:.026,z=rabbit?.169:.126;
+    whiskers.stroke([[s*w,-.038,z],[s*w*2.6,-.036+i*.013,z+.006],[s*w*4.7,-.037+i*.032,z+.009]],.0021,pale,.08,6);
+  }
+  whiskers.build();
   soft(head,0,0,0,rabbit?.118:.092,rabbit?.13:.102,rabbit?.15:.112,fur,'wildlife-skull');
   soft(head,0,-.035,rabbit?.10:.077,rabbit?.079:.060,rabbit?.067:.049,rabbit?.085:.061,fur,'wildlife-muzzle');
   soft(head,0,rabbit?-.067:-.055,rabbit?.11:.085,rabbit?.060:.045,.025,rabbit?.065:.047,pale,'wildlife-chin');
   for(const side of [-1,1]){
     soft(head,side*(rabbit?.096:.073),.022,rabbit?.064:.058,rabbit?.025:.020,rabbit?.028:.022,rabbit?.018:.014,dark,'wildlife-eye-rim');
-    soft(head,side*(rabbit?.105:.080),.023,rabbit?.072:.063,rabbit?.018:.014,rabbit?.021:.016,rabbit?.014:.012,'#1c211f','wildlife-eye',true);
-    soft(head,side*(rabbit?.111:.085),.031,rabbit?.080:.069,.005,.005,.004,'#e4e7d9','wildlife-eye-glint',true);
+    soft(head,side*(rabbit?.105:.080),.023,rabbit?.072:.063,rabbit?.022:.018,rabbit?.025:.02,rabbit?.019:.015,'#2a2124','wildlife-eye',true);
+    soft(head,side*(rabbit?.114:.089),.032,rabbit?.087:.075,.006,.006,.005,'#fffefa','wildlife-eye-glint',true);
     soft(head,side*(rabbit?.034:.025),-.039,rabbit?.159:.118,rabbit?.030:.022,.022,.022,pale,'wildlife-whisker-pad');
   }
-  soft(head,0,-.023,rabbit?.183:.139,rabbit?.016:.012,.012,.010,pink,'wildlife-nose',true);
+  const nose=soft(head,0,-.023,rabbit?.183:.139,rabbit?.016:.012,.012,.010,rabbit?pink:dark,'wildlife-nose',true);
   const ears=[];
   for(const side of [-1,1]){
     const ear=new THREE.Group();ear.position.set(side*(rabbit?.056:.064),rabbit?.084:.071,rabbit?-.035:-.020);
@@ -44,6 +53,11 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
     soft(ear,0,rabbit?.145:.045,0,rabbit?.040:.036,rabbit?.179:.065,rabbit?.025:.022,fur,'wildlife-outer-ear');
     soft(ear,0,rabbit?.149:.045,.021,rabbit?.023:.021,rabbit?.141:.043,.006,rabbit?pink:'#b68d77','wildlife-inner-ear');
     soft(ear,0,rabbit?.296:.098,-.002,rabbit?.025:.019,rabbit?.039:.026,rabbit?.020:.014,dark,'wildlife-ear-tip');
+    if(!rabbit){
+      const tuft=strokeBundle(ear,'squirrel-ear-tuft',6);
+      for(const x of [-.01,.005,.015])tuft.stroke([[x,.083,0],[x,.119,-.008],[x+side*.012,.144-Math.abs(x),-.025]],.009,dark,.04,6);
+      tuft.build();
+    }
     ears.push(ear);
   }
   const legs=[];
@@ -78,10 +92,15 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
       }
     }
     geometry.computeVertexNormals();mesh(tail,geometry,fur,0,0,0,[1,1,1],'wildlife-tail-fur');
-    soft(tail,0,.455,-.153,.076,.105,.052,'#c48a52','wildlife-tail-highlight');
+    const plume=strokeBundle(tail,'tail-plume');
+    for(const s of [-1,1])for(let i=0;i<4;i++){
+      const x=s*(.03+i*.02);
+      plume.stroke([[0,.056,-.097],[x*.6,.2,-.248],[x,.359,-.298+i*.011],[x,.541,-.206+i*.008],[x*.61,.61,-.053],[0,.53,.043]],.025,i%2?fur:'#f2ad67',.11,19);
+    }
+    plume.build();
     soft(tail,0,.529,.018,.028,.035,.031,dark,'wildlife-tail-tip');
   }
-  group.userData.wildlifeParts={rig,body,head,legs,tail,ears};
+  group.userData.wildlifeParts={rig,body,head,legs,tail,ears,nose};
   for(const part of [rig,body,head,...legs,tail,...ears]){
     part.userData.basePosition=part.position.clone();part.userData.baseRotation=part.rotation.clone();part.userData.baseScale=part.scale.clone();
   }
@@ -93,6 +112,7 @@ export function updateWildlifeVisual(group,{time=0,speed=0,alert=0}={}){
   const parts=group.userData.wildlifeParts;if(!parts)return;
   const rabbit=group.userData.wildlifeType==='rabbit',t=finite(time),pace=clamp(finite(speed)/1.7,0,1),attention=alert===true?1:clamp(finite(alert),0,1);
   const {rig,body,head,legs,tail,ears}=parts;
+  parts.nose.position.y=-.023+Math.sin(t*16)*(rabbit?.0035:.002)*(1-pace);
   for(const part of [rig,body,head,...legs,tail,...ears]){
     part.position.copy(part.userData.basePosition);part.rotation.copy(part.userData.baseRotation);part.scale.copy(part.userData.baseScale);
   }

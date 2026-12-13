@@ -69,8 +69,8 @@ export function createFabric(THREE,torso,skirt){
    return ctx;
   };
  };
- // Shared primitive geometry must keep its original UVs.
- skirt.geometry=skirt.geometry.clone();skirt.userData.ownedGeometry=true;
+ // Both fabric shapes belong to this character and have their own UVs.
+ skirt.userData.ownedGeometry=true;torso.userData.ownedGeometry=true;
  const shirt=make(torso,640,256),hem=make(skirt,640,144);
  let previous;
  return o=>{

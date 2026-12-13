@@ -135,7 +135,7 @@ body:not(.playing) .game #time-controls{right:var(--r);top:calc(var(--t) + 60px)
 .game .category-switch{margin:0;background:#e1ebde;padding:4px;border-radius:16px;gap:3px}
 .game .category-switch button{padding:8px 5px;min-height:39px;border-radius:12px;font:900 13px/1.2 var(--round);letter-spacing:-.3px;color:#416665;white-space:nowrap}
 .game .category-switch button.active{background:#118e78;color:white;box-shadow:inset 0 2px 0 #ffffff36,0 2px #086e59}
-.game .expand-map-button{margin:0;background:#ffedac;color:#805526;border:1px solid #f6d36e;font-size:14px;font-weight:1000;min-height:40px;border-radius:13px;flex-shrink:0;padding:6px}
+
 .game .piece-grid{gap:8px;margin:0;background:transparent;scrollbar-width:thin}
 .game .piece-grid .piece{border:2px solid #e5e7d7;background:#fffef8;border-radius:16px;margin:0;box-shadow:none;color:#3a555a}
 .game .piece-grid .piece.active{border-color:#0ba784;background:#d6f6e8;color:#006659;box-shadow:inset 0 -3px 0 #0ba78433}
@@ -185,7 +185,7 @@ body:not(.playing) .game #time-controls{right:var(--r);top:calc(var(--t) + 60px)
  .game .piece-grid .piece[hidden]{display:none!important}
  .game .piece-grid .piece-art{width:76px;height:47px;margin:0}
  .game .piece-grid .piece>span:first-of-type{font-size:12px;line-height:1.1}
- .game .expand-map-button{order:3;min-height:37px;width:100%;font-size:13px}
+
  .game #materials{padding:0;display:flex;align-items:center;gap:8px;border:0;min-height:38px}
  .game #materials .material-options{flex:1;gap:7px;margin:0}
  .game #materials .section-label{margin:0}
@@ -203,7 +203,7 @@ body:not(.playing) .game #time-controls{right:var(--r);top:calc(var(--t) + 60px)
  .game .project-card,.game .control-divider,.game #reset-view,.game #materials .section-label{display:none}
  .game #materials{padding:0}
  .game .material-options{margin:0}
- .game .expand-map-button{min-height:32px;padding:4px}
+
  .game .view-controls{left:auto;right:calc(var(--r) + 59px);padding:2px}
  .game .view-controls .view-label{font-size:12px}
  .game .view-controls .icon-button{width:38px;min-width:0}
@@ -224,4 +224,27 @@ body:not(.playing) .game #time-controls{right:var(--r);top:calc(var(--t) + 60px)
  .game #shelf-toggle{width:54px;padding:0 6px;gap:3px}
  .game #shelf-toggle span{display:none}
  body:not(.playing) .game .company{left:calc(var(--l) + 119px)}
+}
+.game .view-controls #expand-map{color:#537977;width:43px;padding:4px}
+.game .view-controls #expand-map[aria-pressed=true]{background:#c4f0d7;color:#09775b}
+body.expanding-map .game .project-card{visibility:hidden}
+.game #expansion-panel{
+ left:var(--l);top:calc(var(--t) + 60px);bottom:auto;
+ max-height:calc(100dvh - var(--t) - var(--b) - 140px);
+ border-radius:21px;background:#fffbef;overscroll-behavior:contain
+}
+.game #expansion-panel h2{color:var(--ink);font-weight:1000}
+.game #expansion-close{background:#168976;min-height:44px;border-radius:14px;font-weight:900}
+@media(max-height:530px) and (orientation:landscape){
+ .game #expansion-panel{width:218px;max-height:calc(100dvh - var(--t) - var(--b) - 65px);padding:12px}
+ .game #expansion-panel .eyebrow{display:none}
+ .game #expansion-panel h2{margin-top:0}
+}
+.game .view-controls .view-label svg{display:none}
+#main-menu .character-fields label small{color:#577573;font-size:12px}
+#main-menu .stepper button:disabled{color:#98aaa3;cursor:default}
+@media(max-width:460px),(max-height:530px) and (max-width:710px){
+ .game .view-controls .view-label,.game .view-controls #expand-map{display:flex;align-items:center;justify-content:center;flex:1;min-width:32px;width:40px}
+ .game .view-controls .view-label svg{display:block}
+ .game .view-controls .view-label span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 }

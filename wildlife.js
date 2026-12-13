@@ -1,5 +1,5 @@
 import {createWildlifeSimulation} from './wildlife-model.js';
-import {addWildlifeVisual,updateWildlifeVisual,disposeWildlifeVisual} from './wildlife-visuals.js';
+import {addWildlifeVisual,updateWildlifeVisual,disposeWildlifeVisual} from './wildlife-visuals.js?v=grove1';
 
 export function createWildlife({THREE,scene,canTraverse}){
  const group=new THREE.Group();group.name='forest-wildlife';scene.add(group);
