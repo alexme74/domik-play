@@ -1,4 +1,4 @@
-import {puzzle,seeded,roundAt,equipment} from './arcade-rules.js?v=tv1';
+import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=hp1';
 import {getWorldTiles,tileOrigin} from './map-expansion.js?v=ride2';
 
 // Scatter each wave deterministically so that a late join sees the same chests.
@@ -7,7 +7,7 @@ export function positions(world,id,round,free){
  const floor=new Set(world.floors.map(p=>p.x+','+p.z));
  for(const {cx,cz} of getWorldTiles(world)){
   const origin=tileOrigin(cx,cz),base=cx===0&&cz===0;
-  for(let index=0;index<(base?5:2);index++){
+  for(let index=0;index<(base?prizes.length:2);index++){
    const key=[round,cx,cz,index].join(':'),rnd=seeded('place:'+id+':'+key);
    for(let n=0;n<42;n++){
     let x=origin.x+3+Math.floor(rnd()*58)+.5,z=origin.z+3+Math.floor(rnd()*58)+.5;
@@ -22,11 +22,12 @@ export function positions(world,id,round,free){
  }
  return points;
 }
-export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest,free,clock,clearInput,toast,claim}){
+export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest,free,clock,clearInput,toast,claim,explode}){
  const root=new THREE.Group();root.name='treasures';scene.add(root);
  const dialog=document.createElement('dialog');dialog.className='treasure';dialog.setAttribute('aria-label','Сундук с кодовым замком');document.body.append(dialog);
  const $=s=>dialog.querySelector(s);
  let round,opened=[],points=[],current,waiting=false,layout=null;
+ const seenBlasts=new Set();
  function drawChest(p){
   const g=new THREE.Group();p.mesh=g;root.add(g);g.position.set(p.x,0,p.z);
   const wood='#b1502f',gold='#ffbe42',edge='#733529',blue='#184363';
@@ -75,12 +76,13 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
   return root.visible&&points.find(p=>p.mesh?.visible&&Math.hypot(p.x-player.x,p.z-player.z)<2&&clear(player,p));
  }
  function open(chest,bag){
-  if(!chest||opened.includes(chest.key))return;
+  if(waiting||!chest||opened.includes(chest.key))return;
   current=chest.key;waiting=false;const q=puzzle(id,current);
   clearInput();
   dialog.innerHTML=`<form><button type="button" class="treasure-x" aria-label="Закрыть сундук">×</button>
   <div class="prize-icon" aria-hidden="true">🔐</div><h2>Секретный сундук</h2>
   <div class="puzzle-tabs"><button type="button">Пример</button><button type="button">Загадка</button></div>
+  <p class="trap-warning" id="trap-warning" hidden>💥 Одна попытка! Ошибёшься — сундук взорвётся, и ты возродишься без всей добычи.</p>
   <label for="chest-answer"></label><input id="chest-answer" autocomplete="off" maxlength="64" required>
   <p class="prize-status" role="status"></p><button class="collect" type="submit">Открыть замок</button></form>`;
   $('.treasure-x').onclick=()=>dialog.close();
@@ -88,6 +90,8 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
   let mode;
   function switchTo(i){
    mode=i?'riddle':'code';tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+   $('.trap-warning').hidden=!i;
+   if(i)input.setAttribute('aria-describedby','trap-warning');else input.removeAttribute('aria-describedby');
    $('label').textContent=i?q.text:q.a+' + '+q.b+' = ?';
    $('label').className=i?'':'sum';
    input.value='';input.inputMode=i?'text':'numeric';input.placeholder=i?'Твоя отгадка':'Код замка';
@@ -95,21 +99,32 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
   }
   tabs.forEach((b,i)=>b.onclick=()=>switchTo(i));
   $('form').onsubmit=e=>{
-   e.preventDefault();
-   if(!q.correct(mode,input.value)){$('.prize-status').textContent='Замок пока закрыт. Попробуй ещё раз!';input.select();return;}
-   const answer=input.value;
-   dialog.innerHTML=`<form><div class="prize-icon" aria-hidden="true">🎁</div><h2>Замок открыт!</h2>
-   <p>Общие патроны <b>+${q.ammo}</b></p>
-   <label class="reward"><input type="checkbox" name="item" ${bag.kind?'disabled':'checked'}>${equipment[q.kind-1].name}</label>
-   ${bag.kind?'<p>У тебя уже есть оружие. Можно носить только одно.</p>':''}
-   <label class="reward"><input type="checkbox" name="vest" ${bag.vest?'disabled':''}>${bag.vest?'Бронежилет уже надет':'Надеть бронежилет'}</label>
-   <label class="reward"><input type="checkbox" name="helmet" ${bag.helmet?'disabled':''}>${bag.helmet?'Каска уже надета':'Надеть каску'}</label>
-   <button class="collect" type="submit">Забрать выбранное</button><button class="skip" type="button">Оставить всё</button></form>`;
+   e.preventDefault();if(waiting)return;
+   const answer=input.value.trim();
+   if(!answer){$('.prize-status').textContent='Сначала введи ответ';input.focus();return;}
+   if(!q.correct(mode,answer)){
+    if(mode==='riddle'){
+     waiting=true;$('.collect').disabled=true;$('.collect').textContent='Проверяем…';
+     tabs.forEach(b=>b.disabled=true);input.readOnly=true;
+     claim(['loot',current,mode,answer]);return;
+    }
+    $('.prize-status').textContent='Замок пока закрыт. Попробуй ещё раз!';input.select();return;
+   }
+   const available=canCollect(bag,q.prize);
+   const [icon,name,detail,unavailable]={
+    weapon:['⭐',equipment[q.kind-1]?.name,bag.rounds?'Запас патронов · '+bag.rounds:'Патроны ищи в других сундуках','У тебя уже есть оружие'],
+    ammo:['🎒','Патроны × '+q.ammo,'Общий запас для любого оружия','Запас полон'],
+    vest:['🦺','Бронежилет','Урон меньше на '+protection.vest+'%','Бронежилет уже надет'],
+    helmet:['⛑️','Каска','Урон меньше на '+protection.helmet+'%','Каска уже надета']
+   }[q.prize];
+   dialog.innerHTML=`<form><div class="prize-icon" aria-hidden="true">${icon}</div><h2>${name}</h2>
+   <p class="reward">${available?detail:unavailable}</p>
+   ${available?'<button class="collect" type="submit">'+(protection[q.prize]?'Надеть':'Забрать')+'</button>':''}
+   <button class="skip" type="button">Оставить в сундуке</button></form>`;
    $('.skip').onclick=()=>dialog.close();
    $('form').onsubmit=e=>{
-    e.preventDefault();if(waiting)return;
-    const chosen=name=>$('[name='+name+']').checked;
-    const result=['loot',current,mode,answer,chosen('item'),chosen('vest'),chosen('helmet')];
+    e.preventDefault();if(waiting||!available)return;
+    const result=['loot',current,mode,answer];
     waiting=true;$('.collect').disabled=true;$('.collect').textContent='Забираем…';claim(result);
    };
   };
@@ -119,8 +134,20 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
  function receive(game){
   if(!game)return;
   opened=game.opened;
-  if(current&&opened.includes(current)&&!waiting){dialog.close();toast('Этот сундук уже забрали');}
+  const blasts=game.blasts||[];
+  for(const key of seenBlasts)if(!blasts.some(([id])=>id===key))seenBlasts.delete(key);
+  for(const [key,at] of blasts){
+   if(seenBlasts.has(key)||clock()-at>=2500)continue;
+   const chest=points.find(p=>p.key===key);
+   if(!chest)continue;
+   seenBlasts.add(key);
+   if(chest.mesh?.visible)explode(chest);
+  }
+  if(current&&opened.includes(current)&&!waiting){
+   dialog.close();toast(seenBlasts.has(current)?'Сундук взорвался!':'Этот сундук уже забрали');
+  }
  }
  return {update,nearby,open,receive,reset(){layout=null;},dispose(){clearGroup(root);scene.remove(root);dialog.remove();},
+  cancel(){current=null;waiting=false;if(dialog.open)dialog.close();},
   finish(ok){waiting=false;if(dialog.open)dialog.close();toast(ok?'Награда получена!':'Сундук уже забрали или он исчез');}};
 }

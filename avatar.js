@@ -8,7 +8,7 @@ import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
 import {addAvatarFace} from './avatar-face.js?v=grove1';
 
 import {makeCanopy} from './parachute.js?v=room2';
-import {equipment} from './arcade-rules.js?v=tv1';
+import {equipment,canFireFrom} from './arcade-rules.js?v=hp1';
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
 export function createAvatar({scene,appearance}){
@@ -155,24 +155,24 @@ export function createAvatar({scene,appearance}){
   if(kind===gear.kind&&!!next?.vest===!!gear.vest&&!!next?.helmet===!!gear.helmet)return;
   if(!gearBuilt){
    gearBuilt=true;
-   S(helmet,0,.367,0,.202,'#22526c',[1,.82,1.04]);
-   C(helmet,0,.353,0,.205,.214,.044,'#164157',null,24);
-   S(helmet,0,.366,-.133,.144,'#f6b745',[1.29,.11,.88]);
-   S(helmet,0,.424,-.185,.047,'#ffd569',[1,1,.4]);
-   S(vest,0,.21,0,.23,'#23536a',[1,.86,.81]);
+   S(helmet,0,.367,0,.202,'#92935b',[1,.82,1.04]);
+   C(helmet,0,.353,0,.205,.214,.044,'#555d37',null,24);
+   S(helmet,0,.366,-.133,.144,'#747a48',[1.29,.11,.88]);
+   S(helmet,0,.424,-.185,.047,'#d7c788',[1,1,.4]);
+   S(vest,0,.21,0,.23,'#777d48',[1,.86,.81]);
    for(const side of [-1,1]){
-    B(vest,side*.133,.355,-.09,.083,.157,.14,'#224d68');
-    B(vest,side*.093,.182,-.172,.139,.136,.052,'#327994');
-    B(vest,side*.093,.218,-.204,.105,.023,.012,'#ffcb59');
+    B(vest,side*.133,.355,-.09,.083,.157,.14,'#5a633b');
+    B(vest,side*.093,.182,-.172,.139,.136,.052,'#9c995e');
+    B(vest,side*.093,.218,-.204,.105,.023,.012,'#d0bf7a');
    }
-   B(vest,0,.071,-.137,.345,.057,.06,'#173a54');
-   B(vest,0,.216,.15,.36,.275,.092,'#244b62');
-   B(vest,0,.214,.201,.28,.167,.025,'#326782');
+   B(vest,0,.071,-.137,.345,.057,.06,'#464e32');
+   B(vest,0,.216,.15,.36,.275,.092,'#656b3f');
+   B(vest,0,.214,.201,.28,.167,.025,'#919359');
    for(const x of [-1,1]){
-    B(vest,x*.132,.335,.122,.072,.183,.091,'#26566e');
-    B(vest,x*.054,.217,.222,.125,.033,.019,'#ffc747').rotation.z=x*.42;
+    B(vest,x*.132,.335,.122,.072,.183,.091,'#7e8250');
+    B(vest,x*.054,.217,.222,.125,.033,.019,'#c0b675').rotation.z=x*.42;
    }
-   B(vest,0,.10,.191,.35,.043,.018,'#152f40');
+   B(vest,0,.10,.191,.35,.043,.018,'#474c33');
    for(const [i,style] of equipment.entries()){
     const toy=new THREE.Group();prize.add(toy);toy.name='spark-'+(i+1);
     const size=[.16,.24,.275,.225][i];
@@ -318,6 +318,38 @@ export function createAvatar({scene,appearance}){
   updateAccessories(getOutfit(avatar.userData.outfit,look.sex));
  }
  function setHeldItem(type){heldItem=Object.hasOwn(heldItems,type)?type:null;for(const [name,item] of Object.entries(heldItems))item.visible=name===heldItem;avatar.userData.heldItem=heldItem;}
+ // Both hands use the same local coordinates on the upper body, so the
+ // contact points stay together during a walk or a turn in the passenger seat.
+ const carryRotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2);
+ function reach(part,x,down,forward){
+  const side=x-part.arm.position.x,flat=Math.hypot(side,forward);
+  const upper=.22,lower=.205;
+  const bend=Math.acos(THREE.MathUtils.clamp((flat*flat+down*down-upper*upper-lower*lower)/(2*upper*lower),-1,1));
+  const lift=Math.atan2(flat,down)-Math.atan2(lower*Math.sin(bend),upper+lower*Math.cos(bend));
+  part.arm.rotation.set(lift,Math.atan2(-side,forward),0,'YXZ');
+  part.elbow.rotation.x=bend;
+ }
+ function carry(player,riding){
+  const passenger=riding&&player.passenger;
+  const offset=Number.isFinite(player.aim)?player.aim-player.facing:0;
+  const turn=Math.atan2(Math.sin(offset),Math.cos(offset));
+  if(passenger){
+   const bike=riding==='bike';
+   const swivel=bike?(turn<0?-1:1)*Math.max(.88,Math.abs(turn)):turn;
+   body.rotation.y=THREE.MathUtils.clamp(swivel,-1.35,1.35);
+   head.rotation.y=THREE.MathUtils.clamp(turn-body.rotation.y,-.58,.58);
+  }
+  if(gear.kind===1){
+   const aim=riding&&!passenger?THREE.MathUtils.clamp(turn,-.86,.38):0;
+   arms[1].arm.rotation.set(riding?1.31:.98,aim,riding?.12:.035,'YXZ');
+   arms[1].elbow.rotation.x=riding?.39:.58;
+  }else{
+   const drop=riding?.048:.105;
+   reach(arms[1],.041,drop,.254);
+   reach(arms[0],-.038,drop-.038,.354);
+   held.quaternion.copy(arms[1].arm.quaternion).multiply(arms[1].elbow.quaternion).invert().multiply(carryRotation);
+  }
+ }
  function update(player,dt,moving,floorY=0){
   dt=Number.isFinite(dt)?Math.max(0,dt):0;
   const jumpHeight=!pose&&Number.isFinite(player.jumpHeight)?Math.max(0,player.jumpHeight):0;
@@ -362,7 +394,7 @@ export function createAvatar({scene,appearance}){
    legs[i].knee.rotation.set(0,0,0,'XYZ');
    legs[i].leg.rotation.x=pose==='sit'?Math.PI/2:pose==='lie'?1.45:(i===0?swing:-swing);
    legs[i].knee.rotation.x=pose==='sit'?-Math.PI/2:pose==='lie'?-1.85:Math.max(0,(i===0?-swing:swing))*.3;
-   arms[i].arm.rotation.set(pose==='sit'?.55:pose==='lie'?1.05:(i===0?-swing:swing)*.7,0,(i===0?-1:1)*(pose==='lie'?.12:.035));arms[i].elbow.rotation.x=pose==='sit'?.6:pose==='lie'?1.1:.1;
+   arms[i].arm.rotation.set(pose==='sit'?.55:pose==='lie'?1.05:(i===0?-swing:swing)*.7,0,(i===0?-1:1)*(pose==='lie'?.12:.035),'XYZ');arms[i].elbow.rotation.x=pose==='sit'?.6:pose==='lie'?1.1:.1;
    if(pose==='sit'&&player.riding){
     const side=i===0?-1:1;
     if(player.riding==='bike'){
@@ -391,9 +423,15 @@ export function createAvatar({scene,appearance}){
    arms[i].arm.rotation.set(.15,0,(i===0?-1:1)*2.65);arms[i].elbow.rotation.x=.48;
    legs[i].leg.rotation.x=.46+i*.12;legs[i].knee.rotation.x=-.71;
   }
-  if((heldItem||gear.kind)&&pose!=='lie'&&!riding&&!gliding){arms[1].arm.rotation.x=gear.kind?.98:.48;arms[1].elbow.rotation.x=gear.kind?.58:heldItem==='book'||heldItem==='tablet'?1.15:.85;}held.visible=pose!=='lie'&&!riding&&!gliding;
-  if(gear.kind&&heldItem){prize.visible=heldItem!=='fishingrod'&&!gesture;heldItems[heldItem].visible=!prize.visible;}
-  else prize.visible=!!gear.kind;
+  const carrying=pose!=='lie'&&!gliding&&!gesture&&heldItem!=='fishingrod'&&canFireFrom(gear.kind,riding,player.passenger);
+  held.visible=pose!=='lie'&&!gliding&&(!riding||carrying);
+  prize.visible=carrying;
+  if(heldItem)heldItems[heldItem].visible=!carrying&&!riding;
+  if(carrying)carry(player,riding);
+  else if(heldItem&&held.visible){
+   arms[1].arm.rotation.x=.48;
+   arms[1].elbow.rotation.x=heldItem==='book'||heldItem==='tablet'?1.15:.85;
+  }
   if(gesture&&pose!=='lie'){
    const t=gesture.elapsed,fade=Math.min(1,t/.18,(gesture.duration-t)/.22),weight=THREE.MathUtils.smoothstep(fade,0,1);
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);

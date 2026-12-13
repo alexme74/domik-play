@@ -1,8 +1,8 @@
-import {createAdventure} from './adventure.js?v=tv1';
+import {createAdventure} from './adventure.js?v=hp1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
-import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=tv1';
+import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=hp1';
 import {createTelevision} from './television.js?v=tv1';
-import {createLiveRoom,furnishingId} from './live-room.js?v=tv1';
+import {createLiveRoom,furnishingId} from './live-room.js?v=hp1';
 import {installHandControls} from './hand-controls.js';
 import {createFinishes} from './cabin.js';
 import * as THREE from './vendor/three.module.js';
@@ -15,17 +15,17 @@ import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=
 import {createInstruments} from './instruments.js?v=room2';
 import {prepareGround,buildGround} from './circuit.js?v=tv1';
 import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=room2';
-import {createDriving} from './driving.js?v=bike3';
+import {createDriving} from './driving.js?v=hp1';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=tv1';
 import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=bike3';
 import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
 import { createForest } from './forest.js?v=room2';
-import { createAvatar } from './avatar.js?v=tv1';
+import { createAvatar } from './avatar.js?v=hp1';
 import { createHomeLife } from './home-life.js?v=tv1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
-import { createPlayerNeeds } from './player-needs-ui.js';
+import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
 import { createDaylight } from './daylight.js?v=summer1';
 import { createPlacementPreview } from './placement-preview.js?v=tv1';
 import { createPets } from './pets.js?v=room2';
@@ -33,8 +33,8 @@ import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
-import { setupGuestAccess } from './guest-access.js?v=tv1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=tv1';
+import { setupGuestAccess } from './guest-access.js?v=hp1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=hp1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
 import { createWildlife } from './wildlife.js?v=tv1';
@@ -233,11 +233,13 @@ const pets=createPets({THREE,scene,box,blob,cylinder,canWalk,canTraverse:forest.
 const gadgets=createRoomGadgets({world:()=>state,playing:()=>mode==='play',refresh:refreshGadgets,
  bag:ids=>homeLife?.guestBag(ids)});
 const adventure=createAdventure({THREE,scene,avatar,player,world:()=>state,id:worldId,
+ opponents:()=>multiplayer?.opponents()||[],health:value=>needs?.setHealth(value),respawn:respawnPlayer,
  forest,free:canWalk,clearInput,clear:lineClear,box,blob,clearGroup,toast,
  groups:()=>furnitureGroups,vehiclePosition:item=>driving.position(item.carId)||vehicle(item),
  online:()=>!!(worldLibrary.guestEnabled&&worldLibrary.room),clock:()=>live.serverTime(),
  refresh:()=>multiplayer?.refresh(),restore:()=>driving.refreshCollisions(),
- canPlay:()=>mode==='play'&&!activity&&!interaction&&!fishing?.active&&!$('dialog[open]')&&!homeLife?.context,
+ rideId:()=>driving.car?.id,
+ canPlay:()=>mode==='play'&&(!activity||activity.ride)&&!interaction&&!fishing?.active&&!$('dialog[open]')&&!homeLife?.context,
  disembark:id=>{
   driving.interruptFlight(id);
   if(driving.car?.id!==id)return;
@@ -665,7 +667,8 @@ let drag=null;
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==2)return;canvas.setPointerCapture(e.pointerId);
  if(e.button===0&&mode==='play'&&adventure.armed){
-  const id=pickObject(e)?.userData?.piece?.carId;
+  getGround(e);
+  const id=adventure.pickPlayer(raycaster)||pickObject(e)?.userData?.piece?.carId;
   if(id&&adventure.trigger(id)){drag=null;return;}
  }
  drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:false,button:e.button,pan:e.button===2||(mode==='build'&&(e.shiftKey||panMode))};hoverPointer={clientX:e.clientX,clientY:e.clientY};if(mode==='build'&&!expansionUI?.active&&PATH_BY_TYPE[selected]&&!drag.pan){drag.path=true;paintPath(e);}updateGhost();});
@@ -718,6 +721,17 @@ function buildCatalog(){
 }
 function canMove(x,z){return driving.canWalk(x,z)&&forest.canTraverse(x,z,.22)&&pets.canLeadTo(x,z);}
 function findDrySpawn(){return findSpawn(state,(x,z)=>forest.canTraverse(x,z,.22));}
+function respawnPlayer(){
+ clearInput();cancelInteraction();fishing?.cancel();homeLife?.close();pets.releaseLeash();
+ for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+ if(activity?.chute){player.canopy=false;activity=null;setInteractionButtons(false);}
+ stopActivity(true);avatar.clearGesture();avatar.setPose(null);
+ const others=multiplayer?.others||[];
+ const spawn=findSpawn(state,(x,z)=>canMove(x,z)&&others.every(p=>Math.hypot(p.x-x,p.z-z)>4))||findDrySpawn();
+ if(spawn){player.x=spawn.x;player.z=spawn.z;}
+ Object.assign(player,{yaw:0,facing:0,pitch:.55,firstPitch:0,jumpHeight:0,jumpVelocity:0,bob:0});
+ multiplayer?.respawn();updateCamera();updateInteraction();
+}
 function spotNear(other,others=[]){
  const radians=Math.atan2(player.x-other.x,player.z-other.z);
  for(const radius of [1.45,1,.72,2]){
@@ -1277,6 +1291,7 @@ multiplayer=createMultiplayer({live,pets,
  read:cue=>{
   const packet=visiblePlayer(avatar,player,moving,mode==='build',activity?.y??(isInside(state,player.x,player.z)?.13:0),cue);
   if(activity?.ride||driving.autopilot&&mode==='play')packet.ride=driving.packet();
+  if(activity?.ride&&Number.isFinite(player.aim))packet.aim=player.aim;
   if(driving.autopilot)packet.flights=driving.flights(mode==='build');
   if(activity?.chute)packet.canopy=true;
   if(!guest)packet.hour=mode==='build'?(daylight.mode==='night'?22:14):Math.floor(daylight.state.hour*60)/60;

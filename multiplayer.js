@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=tv1';
+import {createAvatar} from './avatar.js?v=hp1';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -33,7 +33,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
  let self=null,selected=null,cue=null,cueUntil=0,invitation=null,inviteUntil=0;
  let stopped=false,enabled=false,inFlight=false,first=true,retry=0,timer,noticeTimer,lastSuccess=0,fast=false;
  const now=()=>performance.now();
- const path=motionRecorder();
+ let path=motionRecorder();
  let lastCapture=-Infinity;
  const close=()=>{list.hidden=true;toggle.setAttribute('aria-expanded','false');};
  function open(target=null){
@@ -149,6 +149,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
     peer=add(p);changed=true;
     if(!first)show(labelFor(p)+' в игре',p.peer);
    }
+   if(peer.data.life!==p.life)peer.track=motionTrack();
    peer.track.push(p,now());
    const model=peer.avatar;
    if(model.group.userData.outfit!==p.outfit)model.setOutfit(p.outfit);
@@ -254,7 +255,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
    if(seated){peer.x=seated.x;peer.z=seated.z;peer.level=seated.y;}
    const walking=!seated&&!p.canopy&&!p.pose&&pose.moving;
    if(walking)peer.bob+=dt*10;
-   model.update({...seated,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
+   model.update({...seated,aim:p.aim,canopy:p.canopy,x:peer.x,z:peer.z,bob:peer.bob,facing:seated?.facing??pose.facing,jumpHeight:peer.height,jumpVelocity:pose.velocity},dt,walking,peer.level);
    const neck=peer.dog&&pets?.neck(peer.dog);
    if(neck){
     if(!peer.line){
@@ -271,7 +272,8 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
    point.set(peer.x,peer.level+peer.height+(p.pose==='lie'?.65:p.pose==='sit'?1.32:1.85)*model.heightScale,peer.z).project(camera);
    peer.label.hidden=point.z>=1||point.z<=-1||Math.abs(point.x)>.99||Math.abs(point.y)>1;
    if(peer.label.hidden)continue;
-   const title=(peer.iconUntil>now()?peer.icon+' ':'')+labelFor(p)+(p.building?' · строит':'');
+   const status=p.building?' · строит':p.protectedUntil>live?.serverTime()?' 🛡️':' ♥ '+Math.ceil(p.health??100);
+   const title=(peer.iconUntil>now()?peer.icon+' ':'')+labelFor(p)+status;
    if(peer.label.textContent!==title)peer.label.textContent=title;
    peer.label.style.left=(50+50*point.x)+'%';peer.label.style.top=(50-50*point.y)+'%';
   }
@@ -282,5 +284,16 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
   for(const p of peers.values())if(!p.data.building&&(Math.hypot(p.x-x,p.z-z)<1.65||Math.hypot(p.data.x-x,p.data.z-z)<1.65))return true;
   return false;
  }
- return {stop,update,near,get others(){return [...peers.values()].map(p=>p.data);},refresh(){fast=true;schedule(0);}};
+ function opponents(){
+  const players=[];
+  for(const {data:p,avatar,x,z,level,height} of peers.values()){
+   if(!p.active||p.building||!avatar.group.visible||p.ride&&!p.ride.auto)continue;
+   players.push({peer:p.peer,life:p.life,x,z,altitude:level+height,group:avatar.group,
+    health:p.health,protectedUntil:p.protectedUntil});
+  }
+  return players;
+ }
+ return {stop,update,near,opponents,get others(){return [...peers.values()].map(p=>p.data);},
+  respawn(){path=motionRecorder();cue=null;cueUntil=0;close();},
+  refresh(){fast=true;schedule(0);}};
 }

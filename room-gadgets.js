@@ -1,5 +1,5 @@
 import {GADGETS} from './gadgets.js?v=tv1';
-import {furnishingId} from './live-room.js?v=tv1';
+import {furnishingId} from './live-room.js?v=hp1';
 
 const types=new Set(GADGETS.map(f=>f.id));
 export const portable=item=>types.has(item.type);

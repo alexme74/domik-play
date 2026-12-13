@@ -259,7 +259,7 @@ export function createDriving({bail,disabled=()=>false,guest,world,groups,forest
  }
  function packet(car,auto){
   const {id,x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights,battery,charging}=car;
-  return {id,role:'driver',x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights,battery,charging,auto};
+  return {id,role:'driver',kind:kind(car),x,z,yaw,speed,acceleration,bank,pitch,phase,altitude,horn,lights,battery,charging,auto};
  }
  function interruptFlight(id){
   if(!pilots.delete(id))return;

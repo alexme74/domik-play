@@ -58,7 +58,7 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,onL
   const state={active:active(),v,tick,changes:queue.slice(0,24)};
   if(!state.active)return state;
   if(pending)state.transfer=pending.request;
-  if(arcade)state.arcade=arcade.request();
+  if(arcade){state.life=arcade.life;state.arcade=arcade.request();}
   if(now<contactUntil)state.contact=contact;
   state.lead=pets.lead();
   if(leader&&now>=nextFrame){
@@ -95,7 +95,7 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,onL
   if(live.items||queue.length!==n||result.world)restore();
   if(queue.length)wake();
   v=live.v;tick=live.tick;
-  if(live.arcade)arcade?.receive(live.arcade,result.players);
+  if(live.arcade)arcade?.receive(live.arcade,result.players,result.peer);
   if(live.loans){
    const key=JSON.stringify(live.loans);
    if(key!==loansKey||result.world){loansKey=key;onLoans?.(live.loans,result.peer);}

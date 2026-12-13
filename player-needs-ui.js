@@ -6,6 +6,8 @@ export function createPlayerNeeds({ onNotice, storageBackend, onStorageError } =
   let backend = storageBackend;
   try { if (backend === undefined) backend = globalThis.localStorage; } catch (error) { onStorageError?.(error); }
   const displayNeeds = NEEDS.map(need => need.id === 'fatigue' ? { ...need, label: 'Бодрость', emoji: '⚡' } : need);
+  displayNeeds.unshift({ id: 'health', label: 'Здоровье', emoji: '❤️' });
+  let health = 100;
   let needs = createNeeds(), renderElapsed = 0, saveElapsed = 0;
   try { needs = restoreNeeds(JSON.parse(backend?.getItem(storage) ?? 'null')); } catch {}
   const panel = document.createElement('aside');
@@ -67,8 +69,8 @@ export function createPlayerNeeds({ onNotice, storageBackend, onStorageError } =
     const warningIds = new Set(warnings.map(item => item.id));
     for (const need of displayNeeds) {
       const { row, value, meter } = rows.get(need.id);
-      const comfort = need.higherIsBetter ? needs[need.id] : 1 - needs[need.id];
-      const percent = Math.round(comfort * 100);
+      const comfort = need.id === 'health' ? health / 100 : need.higherIsBetter ? needs[need.id] : 1 - needs[need.id];
+      const percent = need.id === 'health' ? Math.ceil(health) : Math.round(comfort * 100);
       const text = `${percent}%`;
       if (value.textContent !== text) value.textContent = text;
       meter.value = percent;
@@ -116,6 +118,15 @@ export function createPlayerNeeds({ onNotice, storageBackend, onStorageError } =
   render(false);
   return {
     update, action, setVisible, save: persist,
+    setHealth(value) {
+      if (value === health) return;
+      if (value < health) rows.get('health').row.animate?.(
+        [{ backgroundColor: '#ff887c88', transform: 'scale(1.07)' }, { backgroundColor: 'transparent', transform: 'scale(1)' }],
+        { duration: 360 }
+      );
+      health = value;
+      render(false);
+    },
     get state() { return { ...needs }; },
     dispose() {
       persist();

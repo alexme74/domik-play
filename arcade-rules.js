@@ -23,47 +23,111 @@ export function seeded(key){
  for(const letter of key)h=Math.imul(h^letter.charCodeAt(0),16777619);
  return ()=>{h=(Math.imul(h,1664525)+1013904223)>>>0;return h/4294967296;};
 }
+// Shuffle once per tile and wave. The starting tile has supplies for two players.
+export const prizes=['weapon','ammo','vest','helmet','weapon','ammo'];
+function reward(world,key){
+ const split=key.lastIndexOf(':'),random=seeded('reward:'+world+'|'+key.slice(0,split));
+ const items=prizes.slice();
+ for(let i=items.length-1;i>0;i--){
+  const j=Math.floor(random()*(i+1));
+  [items[i],items[j]]=[items[j],items[i]];
+ }
+ return items[Number(key.slice(split+1))];
+}
 export function puzzle(world,key){
  const random=seeded(world+'|'+key);
  const a=100+Math.floor(random()*900),b=100+Math.floor(random()*900);
  const [text,...answers]=riddles[Math.floor(random()*riddles.length)];
- const kind=1+Math.floor(random()*4);
+ const prize=reward(world,key);
+ const item=prize==='weapon'?{kind:1+Math.floor(random()*4)}:prize==='ammo'?{ammo:12+Math.floor(random()*13)}:{};
  const normalize=s=>String(s).trim().toLowerCase().replaceAll('ё','е').replace(/[.!?]+$/,'');
- return {a,b,text,kind,ammo:12+Math.floor(random()*13),
+ return {a,b,text,prize,...item,
   correct:(mode,answer)=>mode==='code'?String(a+b)===String(answer).trim():
    mode==='riddle'&&answers.some(word=>normalize(word)===normalize(answer))};
 }
-export const pack=()=>({kind:0,rounds:0,vest:false,helmet:false,ack:0});
+export const pack=()=>({kind:0,rounds:0,vest:false,helmet:false,ack:0,health:100,life:0,protectedUntil:0});
 export const recovery=20000;
+export const protection={vest:30,helmet:20};
+export function canCollect(bag,prize){
+ if(prize==='weapon')return !bag.kind;
+ if(prize==='ammo')return bag.rounds<999;
+ return (prize==='vest'||prize==='helmet')&&!bag[prize];
+}
+export const playerTarget=p=>'@'+p.peer+':'+(p.life||0);
+export function canFireFrom(kind,riding,passenger){
+ if(!equipment[kind-1])return false;
+ if(!riding)return true;
+ return (riding==='bike'||riding==='car')&&(passenger===true||kind===1);
+}
+function hit(target,power,count,now){
+ const reduction=(target.vest?protection.vest:0)+(target.helmet?protection.helmet:0);
+ const points=power*(100-reduction);
+ target.health=Math.max(0,Math.round((target.health??100)*100)-points*count)/100;
+ if(target.health)return;
+ respawn(target,now);
+}
+function respawn(target,now,trap=false){
+ Object.assign(target,{health:100,life:(target.life||0)+1,protectedUntil:now+3000,kind:0,vest:false,helmet:false});
+ delete target.flash;
+ delete target.nextPulse;
+ if(trap){target.rounds=0;target.trapLife=target.life;}
+ else delete target.trapLife;
+}
 
-export function advance(game,bag,request,world,now){
+export function advance(game,bag,request,world,now,opponent,seat){
  const round=roundAt(now);
  let changed=false;
  if(game.round!==round){game.round=round;game.opened=[];changed=true;}
+ if(game.blasts?.length){
+  const recent=game.blasts.filter(([,at])=>now-at<2500);
+  changed||=recent.length!==game.blasts.length;
+  game.blasts=recent;
+ }
  const prior=game.cars||[];
  game.cars=prior.filter(c=>c.until?c.until>now:now-c.at<30000);
  changed||=prior.length!==game.cars.length;
  if(!Array.isArray(request)||!Number.isSafeInteger(request[0])||request[0]<=bag.ack)return changed;
- const [seq,action,id,arg,value,take,vest,helmet]=request;
+ const [seq,action,id,arg,value]=request;
  bag.ack=seq;bag.ok=false;
  if(typeof id!=='string'||id.length>40)return true;
  if(action==='loot'){
-  if(!/^\d{1,12}:-?\d{1,2}:-?\d{1,2}:[0-4]$/.test(id)||!id.startsWith(round+':')||
+  if(!/^\d{1,12}:(?:0:0:[0-5]|-?\d{1,2}:-?\d{1,2}:[01])$/.test(id)||!id.startsWith(round+':')||
      game.opened.includes(id)||game.opened.length>=150||typeof value!=='string'||value.length>64)return true;
   const chest=puzzle(world,id);
-  if(!chest.correct(arg,value))return true;
+  if(!chest.correct(arg,value)){
+   if(arg==='riddle'&&value.trim()){
+    game.opened.push(id);
+    (game.blasts??=[]).push([id,now]);
+    respawn(bag,now,true);
+   }
+   return true;
+  }
+  if(!canCollect(bag,chest.prize))return true;
   game.opened.push(id);
-  if(take===true&&!bag.kind)bag.kind=chest.kind;
-  if(vest===true)bag.vest=true;
-  if(helmet===true)bag.helmet=true;
-  bag.rounds=Math.min(999,bag.rounds+chest.ammo);
+  if(chest.prize==='weapon'){bag.kind=chest.kind;bag.nextPulse=now;}
+  else if(chest.prize==='ammo')bag.rounds=Math.min(999,bag.rounds+chest.ammo);
+  else bag[chest.prize]=true;
   bag.ok=true;
- }else if(action==='pulse'&&bag.kind&&Number.isInteger(arg)&&arg>0&&arg<=12&&/^[a-zA-Z0-9_-]{0,36}$/.test(id)){
+ }else if(action==='pulse'&&bag.kind&&Number.isInteger(arg)&&arg>0&&arg<=12){
+  if(seat&&(seat.id===id||!canFireFrom(bag.kind,seat.kind,seat.passenger)))return true;
+  const player=/^@([0-9a-f]{16}):(\d{1,10})$/.exec(id);
+  if(!player&&!/^[a-zA-Z0-9_-]{0,36}$/.test(id))return true;
   const count=Math.min(bag.rounds,arg),style=equipment[bag.kind-1];
   if(!count)return true;
+  const target=player&&opponent?.(player[1]);
+  if(player&&(!target||target===bag||(target.life||0)!==Number(player[2])||target.protectedUntil>now))return true;
+  // The network may deliver several inputs together after a slow poll.
+  if(opponent){
+   const step=style.delay*1000;
+   const start=Math.max(now-2000,bag.nextPulse??now);
+   if(start+(count-1)*step>now+120)return true;
+   bag.nextPulse=start+count*step;
+  }
   bag.flash=[seq,id,bag.kind,now];
   bag.rounds-=count;if(!bag.rounds)bag.kind=0;
-  if(id){
+  if(target){
+   hit(target,style.power,count,now);
+  }else if(id){
    let car=game.cars.find(c=>c.id===id);
    if(!car&&game.cars.length<64){car={id,health:100,until:0};game.cars.push(car);}
    if(car&&!car.until){

@@ -30,8 +30,34 @@ body.playing .game #jump-control:before,body.playing .game #jump-control:after{c
 .treasure #chest-answer{background:white;color:#214c4b;font:inherit;font-size:20px;padding:10px 14px;text-align:center;border:2px solid #e4d9b7;border-radius:15px;width:100%;box-sizing:border-box}
 .treasure :focus-visible{outline:3px solid #ffae3b;outline-offset:2px}
 .treasure p.prize-status{min-height:1.45em;margin:0;color:#9b3917;font-size:14px}
-.treasure label.reward{display:flex;gap:10px;align-items:center;background:#fffefa;border-radius:16px;font-size:16px;text-align:left}
-.reward input{appearance:auto;width:24px;height:24px;accent-color:#20836e}
+.treasure .trap-warning{font-size:14px;text-align:left;color:#8d3717;background:#ffe1c4;border-radius:15px;padding:10px 13px;margin:2px 0}
+.trap-effect{position:fixed;top:50%;left:50%;z-index:20;pointer-events:none;font-size:min(24vw,18vh,130px);line-height:1;animation:chest-pop 1.1s ease-out forwards}
+@keyframes chest-pop{
+ 0%{transform:translate(-50%,-50%) scale(.4)}
+ 32%{transform:translate(-50%,-50%) scale(1.23);opacity:1}
+ 100%{transform:translate(-50%,-80%) scale(1);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){.trap-effect{transform:translate(-50%,-50%);animation-name:chest-fade}}
+@keyframes chest-fade{70%{opacity:1}100%{opacity:0}}
+.treasure .reward{padding:15px;background:#fffefa;border-radius:16px;margin:0 0 12px;color:#315b51}
+body.playing .game #player-needs{grid-template-columns:repeat(5,minmax(0,1fr))}
+#player-needs [data-need=health]{border-radius:9px}
+@media(min-width:1160px) and (min-height:531px){
+ body.playing .game #player-needs{width:710px;gap:15px}
+}
+@media(max-width:1159px),(max-height:530px){
+ #player-needs .need-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media(max-width:360px),(max-height:530px) and (max-width:710px){
+ body.playing .game #player-needs{gap:5px;padding-inline:7px}
+ body.playing .game #player-needs .need-value{font-size:10px}
+ body.playing .game #player-needs .need-icon{font-size:13px}
+}
+@media(max-height:530px) and (max-width:645px){
+ body.playing .game #player-needs .need-label .need-icon{display:block}
+ body.playing .game #player-needs .need-value{display:none}
+ body.playing .game #player-needs .need-label{grid-column:1/-1}
+}
 .treasure .collect{background:#197b6b;color:white;padding:13px;box-shadow:0 4px #115246}
 .treasure .skip{background:transparent;margin-top:4px}
 #arcade-hud{position:fixed;bottom:calc(15px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:9px;pointer-events:none;font:950 15px Nunito,system-ui,sans-serif;color:white}
@@ -45,4 +71,20 @@ body.playing .game #jump-control:before,body.playing .game #jump-control:after{c
  #arcade-hud{font-size:13px;flex-direction:column;gap:2px;bottom:calc(env(safe-area-inset-bottom) + 8px)}
  #arcade-hud span{padding:7px 9px}
  #arcade-hud meter{width:90%}
+}
+@media(max-width:440px) and (orientation:portrait){
+ body:not(.riding) #arcade-hud{width:max-content;bottom:calc(env(safe-area-inset-bottom) + 9px)}
+ body:not(.riding) #arcade-hud span{position:absolute;bottom:120px;padding:5px 10px;font-size:12px}
+ body:not(.riding) #arcade-hud meter{bottom:109px;width:96px}
+}
+body.riding:not(.driving-view) #arcade-hud{bottom:calc(env(safe-area-inset-bottom) + 123px)}
+@media(orientation:portrait) and (max-width:760px){
+ body.riding #arcade-hud,body.riding:not(.driving-view) #arcade-hud{left:58%;bottom:calc(env(safe-area-inset-bottom) + 10px);gap:4px;flex-direction:column}
+ body.riding #arcade-hud span{font-size:12px;padding:6px 8px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ body.riding:not(.driving-view) #arcade-hud{bottom:calc(env(safe-area-inset-bottom) + 92px);left:37%;flex-direction:row}
+}
+@media(max-height:530px) and (orientation:landscape){
+ body.playing:has(#arcade-hud:not([hidden])) .game .interaction-wrap{bottom:calc(var(--b) + 103px)}
 }
