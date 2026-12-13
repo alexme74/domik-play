@@ -54,7 +54,8 @@ export function mountCockpit(chassis,type,paint){
   const button=(p,x,y,z,r,c)=>{const m=bar(p,x,y,z,r,.027,c);m.rotation.x=Math.PI/2;return m;};
   const tube=(p,points,r,c)=>mesh(p,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(q=>new T.Vector3(...q))),20,r,10,false),0,0,0,c);
   const w=plane?1.39:bike?.68:1.19,h=plane?.365:bike?.295:.28;
-  const y=plane?.5:bike?.38:.543;
+  // Leave the whole lower edge of the bike display above the turning bars.
+  const y=plane?.5:bike?.51:.543;
   if(!bike){
    const center=root.position.x/scale,width=(plane?1.24:1.32)/scale;
    block(root,center,.12,-.17,width,.55,.095,.09,wood?'#8f4c2b':grip);
@@ -66,6 +67,7 @@ export function mountCockpit(chassis,type,paint){
    }
   }else{
    mesh(root,new T.SphereGeometry(1,32,14),0,-.19,-.25,trim).scale.set(.47,.41,.25);
+   for(const s of [-1,1])tube(root,[[s*.105,.005,-.17],[s*.119,.18,-.135],[s*.145,.36,-.095]],.032,grip);
    button(root,0,.045,.007,.118,alloy);button(root,0,.045,.035,.087,black);
   }
   block(root,0,y,-.15,w+.15,h+.138,.117,.093,black);

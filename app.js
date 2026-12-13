@@ -15,9 +15,9 @@ import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=
 import {createInstruments} from './instruments.js?v=room2';
 import {prepareGround,buildGround} from './circuit.js?v=tv1';
 import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=room2';
-import {createDriving} from './driving.js?v=tv1';
+import {createDriving} from './driving.js?v=bike3';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=tv1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=tv1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=bike3';
 import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';

@@ -1,6 +1,6 @@
 import {drive,followCar,vehicle,parked,seat,offset,isBike,isPlane} from './buggy.js?v=room2';
 import {power} from './electric.js?v=tv1';
-import {poseBuggy} from './buggy-visual.js?v=room2';
+import {poseBuggy} from './buggy-visual.js?v=bike3';
 import {canWalk} from './model.js?v=tv1';
 import {fly,flightControl} from './flight.js?v=room2';
 import {vehicleEffects} from './vehicle-effects.js?v=room2';

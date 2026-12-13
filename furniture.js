@@ -1,8 +1,8 @@
 import {isBike,isPlane} from './buggy.js?v=room2';
-import {motorModel} from './motors.js?v=room2';
+import {motorModel} from './motors.js?v=bike3';
 import {buildField} from './airfield.js?v=room2';
 import {isBuggy} from './buggy.js?v=room2';
-import {buildBuggy} from './buggy-visual.js?v=room2';
+import {buildBuggy} from './buggy-visual.js?v=bike3';
 import { FURNITURE_BY_TYPE } from './catalog.js?v=tv1';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js?v=tv1';

@@ -1,4 +1,4 @@
-import {mountCockpit} from './cockpit.js?v=room2';
+import {mountCockpit} from './cockpit.js?v=bike3';
 import {PAINTS,vehicle,carFields,cushionHeight,chassisY} from './buggy.js?v=room2';
 
 // Front is local +Z. Keep the sides open so both occupants are visible.

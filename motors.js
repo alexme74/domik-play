@@ -1,6 +1,6 @@
-import {mountCockpit} from './cockpit.js?v=room2';
+import {mountCockpit} from './cockpit.js?v=bike3';
 import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=room2';
-import {poseBuggy} from './buggy-visual.js?v=room2';
+import {poseBuggy} from './buggy-visual.js?v=bike3';
 
 export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
  const color=PAINTS[carFields(item).paint][1],ink='#1f2f3d',iron='#506476',chrome='#c9dce3',cream='#ffefd0';
@@ -89,7 +89,8 @@ export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
   }else if(sport){
    S(0,.827,.573,.264,.216,.246,color);
    S(0,.547,.242,.237,.27,.269,color);
-   S(0,.986,.501,.19,.174,.117,iron).rotation.x=-.5;
+   const fairing=S(0,.97,.588,.186,.112,.101,iron);
+   fairing.name='sport-fairing';fairing.rotation.x=-.5;
    for(const s of [-1,1])B(s*.115,.85,.79,.133,.071,.065,cream).name='headlamp';
   }else{
    S(0,.88,.532,.166,.166,.121,chrome);
