@@ -95,7 +95,7 @@ export function advance(game,bag,request,world,now,opponent,seat){
      game.opened.includes(id)||game.opened.length>=150||typeof value!=='string'||value.length>64)return true;
   const chest=puzzle(world,id);
   if(!chest.correct(arg,value)){
-   if(arg==='riddle'&&value.trim()){
+   if((arg==='code'||arg==='riddle')&&value.trim()){
     game.opened.push(id);
     (game.blasts??=[]).push([id,now]);
     respawn(bag,now,true);

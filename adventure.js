@@ -1,5 +1,5 @@
-import {createTreasures} from './treasures.js?v=hp1';
-import {advance,pack,equipment,playerTarget,canFireFrom} from './arcade-rules.js?v=hp1';
+import {createTreasures} from './treasures.js?v=math1';
+import {advance,pack,equipment,playerTarget,canFireFrom} from './arcade-rules.js?v=math1';
 import {impact} from './crash.js?v=tv1';
 
 export function createAdventure(ctx){

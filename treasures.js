@@ -1,4 +1,4 @@
-import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=hp1';
+import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=math1';
 import {getWorldTiles,tileOrigin} from './map-expansion.js?v=ride2';
 
 // Scatter each wave deterministically so that a late join sees the same chests.
@@ -82,16 +82,14 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
   dialog.innerHTML=`<form><button type="button" class="treasure-x" aria-label="Закрыть сундук">×</button>
   <div class="prize-icon" aria-hidden="true">🔐</div><h2>Секретный сундук</h2>
   <div class="puzzle-tabs"><button type="button">Пример</button><button type="button">Загадка</button></div>
-  <p class="trap-warning" id="trap-warning" hidden>💥 Одна попытка! Ошибёшься — сундук взорвётся, и ты возродишься без всей добычи.</p>
-  <label for="chest-answer"></label><input id="chest-answer" autocomplete="off" maxlength="64" required>
+  <p class="trap-warning" id="trap-warning">💥 Одна попытка! Если ошибёшься, сундук взорвётся и ты возродишься без оружия, брони и патронов.</p>
+  <label for="chest-answer"></label><input id="chest-answer" aria-describedby="trap-warning" autocomplete="off" maxlength="64" required>
   <p class="prize-status" role="status"></p><button class="collect" type="submit">Открыть замок</button></form>`;
   $('.treasure-x').onclick=()=>dialog.close();
   const input=$('input'),tabs=[...dialog.querySelectorAll('.puzzle-tabs button')];
   let mode;
   function switchTo(i){
    mode=i?'riddle':'code';tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
-   $('.trap-warning').hidden=!i;
-   if(i)input.setAttribute('aria-describedby','trap-warning');else input.removeAttribute('aria-describedby');
    $('label').textContent=i?q.text:q.a+' + '+q.b+' = ?';
    $('label').className=i?'':'sum';
    input.value='';input.inputMode=i?'text':'numeric';input.placeholder=i?'Твоя отгадка':'Код замка';
@@ -103,12 +101,9 @@ export function createTreasures({THREE,scene,world,id,clearGroup,box,blob,forest
    const answer=input.value.trim();
    if(!answer){$('.prize-status').textContent='Сначала введи ответ';input.focus();return;}
    if(!q.correct(mode,answer)){
-    if(mode==='riddle'){
-     waiting=true;$('.collect').disabled=true;$('.collect').textContent='Проверяем…';
-     tabs.forEach(b=>b.disabled=true);input.readOnly=true;
-     claim(['loot',current,mode,answer]);return;
-    }
-    $('.prize-status').textContent='Замок пока закрыт. Попробуй ещё раз!';input.select();return;
+    waiting=true;$('.collect').disabled=true;$('.collect').textContent='Проверяем…';
+    tabs.forEach(b=>b.disabled=true);input.readOnly=true;
+    claim(['loot',current,mode,answer]);return;
    }
    const available=canCollect(bag,q.prize);
    const [icon,name,detail,unavailable]={
