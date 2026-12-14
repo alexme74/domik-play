@@ -1,4 +1,5 @@
 import { createMainMenu } from './main-menu.js?v=admin1';
+import {unlockShotAudio} from './arcade-audio.js?v=snd1';
 import { createCharacterEditor } from './character-editor.js?v=ray1';
 import { mirror,listShared, createShared, openShared, sharedSession, visitShared } from './shared-worlds.js?v=tv1';
 import {forestCard} from './forest-walk.js?v=admin1';
@@ -35,14 +36,17 @@ const menu=createMainMenu({
  online:{
   reload,
   async visit(info,character){
+   unlockShotAudio();
    const current=directory.find(w=>w.id===info.id);
    if(!current?.guestEnabled)throw new Error('Владелец закрыл гостевой вход.');
    await launch(info.id,await visitShared(current,character));
   },
   async unlock(info,password){
+   unlockShotAudio();
    return enter(await openShared(directory.find(w=>w.id===info.id)||info,password));
   },
   async create(name,password,character,allowGuests){
+   unlockShotAudio();
    const unlocked=await createShared(name,password,allowGuests);
    loaded=true;
    directory=directory.filter(w=>w.id!==unlocked.info.id);
@@ -56,12 +60,12 @@ const menu=createMainMenu({
 // Browsers remember failed imports by URL until the document is reloaded.
 // Retry just the module, never the creation, authentication or save request.
 async function loadScene(){
- try{return await import('./app.js?v=ray1');}
+ try{return await import('./app.js?v=snd1');}
  catch(error){
   if(!(error instanceof TypeError))throw error;
   menu.setBusy(true,'Повторяем загрузку игры…');
   await new Promise(done=>setTimeout(done,600));
-  try{return await import('./app.js?v=ray1&retry='+Date.now());}
+  try{return await import('./app.js?v=snd1&retry='+Date.now());}
   catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
  }
 }

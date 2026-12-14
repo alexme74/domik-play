@@ -1,4 +1,4 @@
-import {createAdventure} from './adventure.js?v=ray1';
+import {createAdventure} from './adventure.js?v=snd1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
 import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=hp1';
 import {createTelevision} from './television.js?v=tv1';
@@ -233,6 +233,7 @@ const pets=createPets({THREE,scene,box,blob,cylinder,canWalk,canTraverse:forest.
 const gadgets=createRoomGadgets({world:()=>state,playing:()=>mode==='play',refresh:refreshGadgets,
  bag:ids=>homeLife?.guestBag(ids)});
 const adventure=createAdventure({THREE,scene,avatar,player,world:()=>state,id:worldId,
+ listener:()=>({x:player.x,y:(activity?.y??0)+player.jumpHeight+1.2,z:player.z,yaw:player.yaw}),
  camera,firstPerson:()=>firstPerson,
  opponents:()=>multiplayer?.opponents()||[],health:value=>needs?.setHealth(value),respawn:respawnPlayer,
  forest,free:canWalk,clearInput,clear:lineClear,box,blob,clearGroup,toast,

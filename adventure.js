@@ -3,6 +3,7 @@ import {trace,trail,reach,roomLimit} from './arcade-path.js?v=ray1';
 import {createTreasures} from './treasures.js?v=ray1';
 import {advance,pack,equipment,playerTarget,canFireFrom} from './arcade-rules.js?v=ray1';
 import {impact} from './crash.js?v=tv1';
+import {createShotAudio} from './arcade-audio.js?v=snd1';
 
 export function createAdventure(ctx){
  const {THREE,scene,avatar,player,id,online,clock,refresh,toast,clearGroup,groups,canPlay,clear,vehiclePosition,restore,disembark}=ctx;
@@ -12,6 +13,7 @@ export function createAdventure(ctx){
  const label=hud.querySelector('span'),button=hud.querySelector('button'),meter=hud.querySelector('meter');
  const queue=[],bursts=new Set(),visibleDamage=new Map(),flashes=new Map();
  const local={},localBag=pack();
+ const audio=createShotAudio(ctx.listener);
  let bag=pack(),seq=0,active=false,pointed=null,next=0,damage=[],lastHud='',cooldown=0;
  let aimTime=0;
  const ready=()=>canFireFrom(bag.kind,player.riding,player.passenger);
@@ -111,6 +113,7 @@ export function createAdventure(ctx){
   if(!ready()||!rounds()||!canPlay()||cooldown>0)return;
   const shot=aim();if(!shot)return;
   pulse(shot.path,bag.kind);cooldown=equipment[bag.kind-1].delay;
+  audio.local(bag.kind);
   const dest=shot.target?.id||'';
   const previous=queue.length>1&&queue.at(-1);
   if(previous&&previous[1]==='pulse'&&previous[2]===dest&&previous[3]<12){
@@ -134,7 +137,8 @@ export function createAdventure(ctx){
  button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);trigger();});
  button.addEventListener('lostpointercapture',stop);
  button.addEventListener('click',e=>{if(e.detail===0){trigger();stop();}});
- function receive({game,bag:incoming},peers=[]){
+ function receive({game,bag:incoming},peers=[],self){
+  audio.receive(peers,clock(),self);
   const last=bag;
   bag={...pack(),...incoming};damage=game.cars;
   const respawned=bag.life>last.life;
@@ -220,5 +224,5 @@ export function createAdventure(ctx){
  }
  return {get armed(){return !!bag.kind;},get life(){return bag.life;},receive,request:()=>queue[0],trigger,stop,disabled,update,reset:treasures.reset,
   prepare,pick,near:()=>treasures.nearby(player,clear),open:chest=>treasures.open(chest,bag),
-  dispose(){stop();for(const tick of bursts)tick(10);treasures.dispose();trapEffect.remove();dot.remove();hud.remove();}};
+  dispose(){stop();audio.dispose();for(const tick of bursts)tick(10);treasures.dispose();trapEffect.remove();dot.remove();hud.remove();}};
 }
