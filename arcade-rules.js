@@ -1,4 +1,5 @@
 // Pure game rules shared by the room service and single-player worlds.
+import {supply} from './raid-rules.js?v=raid1';
 export const roundAt=now=>Math.floor(now/180000);
 export const equipment=[
  {name:'Пистолет',color:'#27ccba',delay:.32,power:12},
@@ -59,7 +60,7 @@ export function canFireFrom(kind,riding,passenger){
  if(!riding)return true;
  return (riding==='bike'||riding==='car')&&(passenger===true||kind===1);
 }
-function hit(target,power,count,now){
+export function hit(target,power,count,now){
  const reduction=(target.vest?protection.vest:0)+(target.helmet?protection.helmet:0);
  const points=power*(100-reduction);
  target.health=Math.max(0,Math.round((target.health??100)*100)-points*count)/100;
@@ -74,7 +75,7 @@ function respawn(target,now,trap=false){
  else delete target.trapLife;
 }
 
-export function advance(game,bag,request,world,now,opponent,seat){
+export function advance(game,bag,request,world,now,opponent,seat,access){
  const round=roundAt(now);
  let changed=false;
  if(game.round!==round){game.round=round;game.opened=[];changed=true;}
@@ -90,7 +91,9 @@ export function advance(game,bag,request,world,now,opponent,seat){
  const [seq,action,id,arg,value]=request;
  bag.ack=seq;bag.ok=false;
  if(typeof id!=='string'||id.length>40)return true;
- if(action==='loot'){
+ if(action==='supply'){
+  if(!seat&&access)bag.ok=supply(game,bag,id,arg,value,access,now);
+ }else if(action==='loot'){
   if(!/^\d{1,12}:(?:0:0:[0-5]|-?\d{1,2}:-?\d{1,2}:[01])$/.test(id)||!id.startsWith(round+':')||
      game.opened.includes(id)||game.opened.length>=150||typeof value!=='string'||value.length>64)return true;
   const chest=puzzle(world,id);
@@ -121,6 +124,9 @@ export function advance(game,bag,request,world,now,opponent,seat){
    !path.every(n=>Number.isFinite(n)&&Math.abs(n)<100100)||
    Math.hypot(path[0]-path[3],path[1]-path[4],path[2]-path[5])>26.01))return true;
   const target=player&&opponent?.(player[1],path);
+  const boss=id.startsWith('boss_')&&game.raid?.boss;
+  if(id.startsWith('boss_')&&(!boss||boss.id!==id||!boss.hp||!path||
+    Math.hypot(path[3]-boss.x,path[5]-boss.z)>5||path[4]<-.2||path[4]>7))return true;
   if(player&&(!target||target===bag||(target.life||0)!==Number(player[2])||target.protectedUntil>now))return true;
   // The network may deliver several inputs together after a slow poll.
   if(opponent){
@@ -132,7 +138,11 @@ export function advance(game,bag,request,world,now,opponent,seat){
   bag.flash=[seq,id,bag.kind,now];
   if(path)bag.flash.push(path);
   bag.rounds-=count;if(!bag.rounds)bag.kind=0;
-  if(target){
+  if(boss){
+   boss.hp=Math.max(0,boss.hp-count*style.power);
+   boss.hit=game.raid.time;
+   if(!boss.hp)boss.won=game.raid.time;
+  }else if(target){
    hit(target,style.power,count,now);
   }else if(id){
    let car=game.cars.find(c=>c.id===id);

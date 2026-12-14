@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=look1';
+import {createAvatar} from './avatar.js?v=raid1';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -184,12 +184,22 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
   if(stopped||inFlight)return;
   if(!session.guestEnabled){
    if(enabled)reset();
-   // Closed rooms still count an authenticated owner, without sharing an avatar.
+   // The authenticated owner can play a raid privately. Do not broadcast
+   // appearance, inventory, animal animation or the full map.
+   let delay=4800;
    if(!session.guest){
-    inFlight=true;
-    try{await room.sync({x:0,z:0,building:true});}catch{}finally{inFlight=false;}
+    inFlight=true;fast=false;
+    try{
+     const liveState=live?.soloPacket?.();
+     const {x,z,y,ride}=liveState?.active?read():{x:0,z:0};
+     const result=await room.sync({x,z,y,ride,building:!liveState?.active,live:liveState});
+     if(!stopped&&!session.guestEnabled){
+      live?.soloReceive?.(result);
+      if(liveState?.active)delay=result.live?.arcade?.game.raid?.boss?.hp?200:480;
+     }
+    }catch{delay=1400;}finally{inFlight=false;}
    }
-   schedule(4800);return;
+   schedule(fast&&!session.guest?0:delay);return;
   }
   enabled=true;panel.hidden=false;
   inFlight=true;fast=false;
@@ -206,7 +216,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
    for(const [id,other] of peers)other.dog=result.live?.leads?.find(([peer])=>id===peer)?.[1]?.[0];
    riders?.(result.players,packet.ride,result.seat,result.parking);
    const active=packet.flights?.length||packet.ride?.speed||packet.canopy||packet.moving||packet.jumpHeight||packet.gesture||result.players.some(p=>p.flights?.length||p.ride?.speed||p.canopy||p.moving||p.jumpHeight||p.gesture);
-   delay=document.hidden?1400:active?110:peers.size?260:1150;
+   delay=document.hidden?1400:active?110:result.live?.arcade?.game.raid?.boss?.hp?200:peers.size?260:1150;
   }catch(error){
    if(stopped)return;
    if(error.status===404&&session.guest){stop();closeVisit();return;}

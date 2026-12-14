@@ -1,5 +1,8 @@
 // Footprints are half-width / half-depth in a one-metre building cell.
 export const FURNITURE = [
+  {type:'armstand',label:'Стенд с оружием',category:'arsenal',footprint:[.46,.22],activity:'supply',hint:'Два пистолета, автомат и дробовик'},
+  {type:'veststand',label:'Стенд с бронёй',category:'arsenal',footprint:[.4,.23],activity:'supply',hint:'Каска и бронежилет'},
+  {type:'supplytable',label:'Стол с патронами',category:'arsenal',footprint:[.45,.32],activity:'supply',hint:'Пополнить запас патронов'},
   {type:'charger',label:'Зарядная станция',category:'transport',footprint:[.47,.36],hint:'Остановись рядом на байке или багги для зарядки'},
   {type:'sofa',label:'Диван',category:'interior',footprint:[.44,.38],activity:'sit',seatHeight:.55,seatFront:.33},
   {type:'table',label:'Круглый стол',category:'interior',footprint:[.42,.42]},

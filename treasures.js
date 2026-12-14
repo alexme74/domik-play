@@ -1,4 +1,4 @@
-import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=ray1';
+import {puzzle,seeded,roundAt,equipment,prizes,canCollect,protection} from './arcade-rules.js?v=raid1';
 import {getWorldTiles,tileOrigin} from './map-expansion.js?v=ride2';
 
 // Scatter each wave deterministically so that a late join sees the same chests.

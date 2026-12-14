@@ -1,9 +1,11 @@
 import {arcadeModel} from './arcade-models.js?v=ray1';
 import {trace,trail,reach,roomLimit} from './arcade-path.js?v=ray1';
-import {createTreasures} from './treasures.js?v=ray1';
-import {advance,pack,equipment,playerTarget,canFireFrom} from './arcade-rules.js?v=ray1';
+import {createTreasures} from './treasures.js?v=raid1';
+import {advance,pack,equipment,playerTarget,canFireFrom,hit} from './arcade-rules.js?v=raid1';
+import {raidStep,rewardRaid,rackId} from './raid-rules.js?v=raid1';
+import {createRaid} from './raid.js?v=raid1';
 import {impact} from './crash.js?v=tv1';
-import {createShotAudio} from './arcade-audio.js?v=snd1';
+import {createShotAudio} from './arcade-audio.js?v=raid1';
 
 export function createAdventure(ctx){
  const {THREE,scene,avatar,player,id,online,clock,refresh,toast,clearGroup,groups,canPlay,clear,vehiclePosition,restore,disembark}=ctx;
@@ -14,6 +16,21 @@ export function createAdventure(ctx){
  const queue=[],bursts=new Set(),visibleDamage=new Map(),flashes=new Map();
  const local={},localBag=pack();
  const audio=createShotAudio(ctx.listener);
+ const raid=createRaid(ctx);
+ const solo=[{bag:localBag}];
+ let lastStep=-Infinity;
+ function localRound(message){
+  const now=clock(),layout=raid.packet();
+  Object.assign(solo[0],{x:player.x,z:player.z,height:ctx.listener().y-1.2});
+  const life=localBag.life;
+  raidStep(local,solo,now,layout.hour,layout.home,hit);
+  advance(local,localBag,localBag.life===life?message:null,id,now,null,null,{...solo[0],racks:layout.racks});
+  rewardRaid(local,solo);
+  receive({game:local,bag:{...localBag}},[]);
+ }
+ function supplied(ok){
+  toast(ok?'Снаряжение получено':'Проверь запасы · за патронами можно вернуться через 3 секунды');
+ }
  let bag=pack(),seq=0,active=false,pointed=null,next=0,damage=[],lastHud='',cooldown=0;
  let aimTime=0;
  const ready=()=>canFireFrom(bag.kind,player.riding,player.passenger);
@@ -26,9 +43,9 @@ export function createAdventure(ctx){
  function send(action){
   const message=[++seq,...action];
   if(!online()){
-   advance(local,localBag,message,id,clock());
    const life=bag.life;
-   receive({game:local,bag:{...localBag}},[]);
+   localRound(message);
+   if(action[0]==='supply')supplied(localBag.ok);
    if(action[0]==='loot'&&bag.life===life)treasures.finish(localBag.ok);
    return;
   }
@@ -44,6 +61,7 @@ export function createAdventure(ctx){
  dot.setAttribute('aria-hidden','true');document.body.append(dot);
  function candidates(){
   const list=[],now=clock();
+  const monster=raid.candidate();if(monster)list.push(monster);
   for(const p of ctx.opponents()){
    if(p.protectedUntil>now)continue;
    list.push({id:playerTarget(p),group:p.group,health:p.health,radius:1.6,lift:.7});
@@ -141,6 +159,7 @@ export function createAdventure(ctx){
   audio.receive(peers,clock(),self);
   const last=bag;
   bag={...pack(),...incoming};damage=game.cars;
+  raid.receive(game,bag);
   const respawned=bag.life>last.life;
   if(respawned){
    queue.length=0;aimTime=0;stop();cooldown=0;
@@ -157,6 +176,7 @@ export function createAdventure(ctx){
   while(queue.length&&queue[0][0]<=bag.ack){
    const sent=queue.shift();
    if(sent[1]==='loot')treasures.finish(bag.ok);
+   if(sent[1]==='supply')supplied(bag.ok);
   }
   if(queue.length)refresh();
   avatar.setGear(bag);
@@ -175,6 +195,8 @@ export function createAdventure(ctx){
   }
  }
  function update(dt,playing){
+  if(playing&&!online()&&clock()-lastStep>=100){lastStep=clock();localRound(null);}
+  raid.update(dt,playing);
   treasures.update(playing,player);
   for(const tick of bursts)if(!tick(dt))bursts.delete(tick);
   const now=clock();
@@ -206,7 +228,7 @@ export function createAdventure(ctx){
   const text=[shield>0?'🛡️ '+shield+' с':'',bag.helmet?'⛑':'',bag.vest?'🦺':'',stock].filter(Boolean).join(' ');
   if(lastHud!==text){lastHud=text;label.textContent=text;button.hidden=!style;hud.style.setProperty('--prize',style?.color||'#ffd772');}
   const shot=aiming&&aim(),target=shot?.target;
-  meter.hidden=!target;
+  meter.hidden=!target||target.id.startsWith('boss_');
   if(target){
    const hit=damage.find(c=>c.id===target.id&&now-c.at<30000);
    meter.value=target.health??hit?.health??100;
@@ -223,6 +245,9 @@ export function createAdventure(ctx){
   }
  }
  return {get armed(){return !!bag.kind;},get mouseReady(){return ready()&&canPlay();},get life(){return bag.life;},receive,request:()=>queue[0],trigger,stop,disabled,update,reset:treasures.reset,
+  raidPacket:raid.packet,get dims(){return raid.balance();},
+  supplyOptions:item=>raid.supplyOptions(item,bag),
+  takeSupply:(item,slot)=>send(['supply',rackId(item),slot,bag.kind]),
   prepare,pick,near:()=>treasures.nearby(player,clear),open:chest=>treasures.open(chest,bag),
-  dispose(){stop();audio.dispose();for(const tick of bursts)tick(10);treasures.dispose();trapEffect.remove();dot.remove();hud.remove();}};
+  dispose(){stop();raid.dispose();audio.dispose();for(const tick of bursts)tick(10);treasures.dispose();trapEffect.remove();dot.remove();hud.remove();}};
 }

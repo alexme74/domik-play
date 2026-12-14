@@ -4,7 +4,7 @@ import {outfitsFor,normalizeOutfit} from './wardrobe.js?v=grove1';
 import {shirtIcon} from './tailor.js?v=hood1';
 import {GADGETS} from './gadgets.js?v=tv1';
 
-export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
+export function createHomeLife({arcade,guest=false,onAction,onOutfit,onHeld,onConsume,onGesture,onRead,onDropGadget,onUseGadget,getNearbyObjects,renderOutfit,clearInput,toast,storageBackend,onStorageError}){
  const $=s=>document.querySelector(s),storage='domik-life-v1';
  let backend=storageBackend;
  try{if(backend===undefined)backend=globalThis.localStorage;}catch(error){onStorageError?.(error);}
@@ -75,6 +75,13 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
   context={item,info};clearInput();panel.hidden=false;$('#object-title').textContent=info.label;
   const actions=$('#object-actions');actions.replaceChildren();
   const action=(label,type)=>actions.append(button(label,()=>onAction(type,item)));
+  if(info.activity==='supply'){
+   for(const choice of arcade.supplyOptions(item)){
+    const b=button(choice.label,()=>onAction('supply-'+choice.index,item));
+    b.disabled=choice.disabled;actions.append(b);
+   }
+   if(item.type!=='supplytable')actions.append(p('Стенд пополнится с приходом следующего босса.'));
+  }
   if(info.activity==='sit')action('Сесть','sit');
   if(info.activity==='rest'){action('Лечь','lie');action('Спать до утра','sleep');}
   if(info.activity==='toilet')action('Сходить в туалет','toilet');
@@ -110,6 +117,7 @@ export function createHomeLife({guest=false,onAction,onOutfit,onHeld,onConsume,o
  }
  function inventory(){
   openDialog('Мой рюкзак','inventory');
+  const wallet=p('🪙 '+(arcade?.dims||0)+' Dims');wallet.className='dims-wallet';content.append(wallet);
   content.append(p('Еду бери из холодильника, книги — из стеллажа, гаджеты — со столов и тумбочек. Рыбу можно поймать у озера.'+(guest?' При выходе вещи из рюкзака гостя вернутся на свои места.':'')));
   const rows=document.createElement('div');rows.className='inventory-list';content.append(rows);
   for(const fish of FISH)if(life.fish[fish.id]){

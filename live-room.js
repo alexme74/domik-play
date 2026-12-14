@@ -58,7 +58,7 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,onL
   const state={active:active(),v,tick,changes:queue.slice(0,24)};
   if(!state.active)return state;
   if(pending)state.transfer=pending.request;
-  if(arcade){state.life=arcade.life;state.arcade=arcade.request();}
+  if(arcade){state.life=arcade.life;state.arcade=arcade.request();state.raid=arcade.raidPacket?.();}
   if(now<contactUntil)state.contact=contact;
   state.lead=pets.lead();
   if(leader&&now>=nextFrame){
@@ -114,7 +114,16 @@ export function createLiveRoom({world,pets,wildlife,robots,active,apply,wake,onL
    contacts.set(peer,id);pets.contact(target,x,z);
   }
  }
- return {layout,snapshot,savedPiece,change,touched,packet,receive,restore,changes,transfer,
+ function soloPacket(){
+  if(!active()||!arcade)return {active:false};
+  return {active:true,life:arcade.life,arcade:arcade.request(),raid:arcade.raidPacket()};
+ }
+ function soloReceive(result){
+  if(!result.live?.arcade)return;
+  offset=result.live.time-clock();
+  arcade?.receive(result.live.arcade,[],result.peer);
+ }
+ return {layout,snapshot,savedPiece,change,touched,packet,receive,restore,changes,transfer,soloPacket,soloReceive,
   forget:id=>enqueue(id,'forget',false),serverTime:()=>clock()+offset,
   get simulating(){return leader||clock()-lastReply>4000;}};
 }

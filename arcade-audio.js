@@ -1,4 +1,4 @@
-import {equipment} from './arcade-rules.js?v=ray1';
+import {equipment} from './arcade-rules.js?v=raid1';
 
 // Original mono effects. Each has a different attack, body and forest echo.
 // The samples are built once, without fetching or decoding sound files.

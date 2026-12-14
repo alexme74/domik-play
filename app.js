@@ -1,44 +1,44 @@
-import {createAdventure} from './adventure.js?v=look1';
+import {createAdventure} from './adventure.js?v=raid1';
 import {createMouseLook} from './mouse-look.js?v=look1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
-import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=hp1';
+import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=raid1';
 import {createTelevision} from './television.js?v=tv1';
-import {createLiveRoom,furnishingId} from './live-room.js?v=hp1';
+import {createLiveRoom,furnishingId} from './live-room.js?v=raid1';
 import {installHandControls} from './hand-controls.js';
 import {createFinishes} from './cabin.js';
 import * as THREE from './vendor/three.module.js';
-import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=tv1';
+import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=raid1';
 import {glide} from './parachute.js?v=room2';
-import {installChargers} from './electric.js?v=tv1';
+import {installChargers} from './electric.js?v=raid1';
 import {forestCard} from './forest-walk.js?v=admin1';
 import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=room2';
 import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=ride2';
 import {createInstruments} from './instruments.js?v=room2';
-import {prepareGround,buildGround} from './circuit.js?v=tv1';
+import {prepareGround,buildGround} from './circuit.js?v=raid1';
 import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=room2';
-import {createDriving} from './driving.js?v=hp1';
-import { FURNITURE, furnitureSeat } from './catalog.js?v=tv1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=bike3';
+import {createDriving} from './driving.js?v=raid1';
+import { FURNITURE, furnitureSeat } from './catalog.js?v=raid1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=raid1';
 import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
 import { createForest } from './forest.js?v=room2';
-import { createAvatar } from './avatar.js?v=look1';
-import { createHomeLife } from './home-life.js?v=tv1';
+import { createAvatar } from './avatar.js?v=raid1';
+import { createHomeLife } from './home-life.js?v=raid1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
 import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
 import { createDaylight } from './daylight.js?v=look1';
-import { createPlacementPreview } from './placement-preview.js?v=tv1';
+import { createPlacementPreview } from './placement-preview.js?v=raid1';
 import { createPets } from './pets.js?v=room2';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=ray1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=look1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=raid1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
-import { createWildlife } from './wildlife.js?v=tv1';
+import { createWildlife } from './wildlife.js?v=raid1';
 import { createFishing } from './fishing.js';
 import { getFishingSpot, isInPond, POND } from './pond.js';
 
@@ -235,12 +235,13 @@ const pets=createPets({THREE,scene,box,blob,cylinder,canWalk,canTraverse:forest.
 const gadgets=createRoomGadgets({world:()=>state,playing:()=>mode==='play',refresh:refreshGadgets,
  bag:ids=>homeLife?.guestBag(ids)});
 const adventure=createAdventure({THREE,scene,avatar,player,world:()=>state,id:worldId,
+ guest,hour:()=>daylight.state.playHour,cylinder,
  listener:()=>({x:player.x,y:(activity?.y??0)+player.jumpHeight+1.2,z:player.z,yaw:player.yaw}),
  camera,firstPerson:()=>firstPerson,
  opponents:()=>multiplayer?.opponents()||[],health:value=>needs?.setHealth(value),respawn:respawnPlayer,
  forest,free:canWalk,clearInput,clear:lineClear,box,blob,clearGroup,toast,
  groups:()=>furnitureGroups,vehiclePosition:item=>driving.position(item.carId)||vehicle(item),
- online:()=>!!(worldLibrary.guestEnabled&&worldLibrary.room),clock:()=>live.serverTime(),
+ online:()=>!!worldLibrary.room,clock:()=>live.serverTime(),
  refresh:()=>multiplayer?.refresh(),restore:()=>driving.refreshCollisions(),
  rideId:()=>driving.car?.id,
  canPlay:()=>mode==='play'&&(!activity||activity.ride)&&!interaction&&!fishing?.active&&!$('dialog[open]')&&!homeLife?.context,
@@ -477,7 +478,7 @@ function setMode(next){
   player.yaw=Math.atan2(player.x-look.x,player.z-look.z);player.facing=player.yaw;
   toast('Прогулка началась. Двери открываются сами.');
  }else {if(hangar)hangar.visible=true;wallGroups.forEach(g=>g.scale.y=1);toast('Снова в мастерской');}
- updateViewControl();updateHint();updateCamera();
+ updateViewControl();updateHint();updateCamera();multiplayer?.refresh();
 }
 function updateHint(){
  if(expansionUI?.active){$('#hint').textContent='Нажми на участок с плюсом · 64 × 64 м нового леса · Ctrl+Z — отменить';return;}
@@ -905,6 +906,9 @@ function furnitureAction(type,source){
  if(mode!=='play'||interaction||fishing?.active)return;
  const item=gadgets.items().find(f=>f.x===source.x&&f.z===source.z&&f.type===source.type);
  if(!item||!canInteract(item)){homeLife.closeContext();toast('Подойди поближе к предмету');return;}
+ if(type.startsWith('supply-')){
+  homeLife.closeContext();adventure.takeSupply(item,Number(type.slice(7)));return;
+ }
  if(type==='inspect'){homeLife.showFurniture(item,furnitureByType.get(item.type));return;}
  if(type==='use-here'){if(useGadget(item.type))homeLife.closeContext();return;}
  if(type==='take-gadget'){takePortable(item);return;}
@@ -1078,12 +1082,13 @@ function interact(){
  if(petPrompt){const target=pets.getInteractionTarget(player);if(pets.interact(player)){live.touched(target);startInteraction(target?.kind==='pet'?'pet':'clean',{duration:target?.kind==='pet'?2:1,label:target?.kind==='pet'?'Гладишь питомца':'Убираешь',gesture:target?.kind==='pet'?'pet':'reach',target,finish:()=>{if(target?.kind==='pet')needs.action('pet');}});updateInteraction();return;}}
  if(!nearbyItem){fishing?.action();return;}const item=nearbyItem;const info=furnitureByType.get(item.type);
  if(isVehicle(item.type))board(item);
+ else if(info.activity==='supply')homeLife.showFurniture(item,info);
  else if(['foodbowl','waterbowl','litterbox'].includes(item.type))furnitureAction('toggle',item);
  else homeLife.showFurniture(item,info);
  updateInteraction();
 }
 needs=createPlayerNeeds({onNotice:toast,storageBackend,onStorageError:storageError});
-homeLife=createHomeLife({guest,storageBackend,onStorageError:storageError,getNearbyObjects:item=>gadgets.items().filter(f=>f.x===item.x&&f.z===item.z&&f.type!==item.type&&canInteract(f)).map(f=>({item:f,label:furnitureByType.get(f.type).label})),onAction:furnitureAction,onDropGadget:dropGadget,onUseGadget:useGadget,onOutfit:id=>avatar.setOutfit(id),onHeld:id=>avatar.setHeldItem(id),onGesture:type=>avatar.playGesture(type==='change'?'reach':type,.8),onRead:()=>{needs.action('read');avatar.playGesture('read',2);},onConsume:(id,finish)=>{const type=FOODS.find(f=>f.id===id)?.drink?'drink':'eat';return startInteraction(type,{duration:2,label:type==='drink'?'Пьёшь':'Ешь',gesture:type,finish:()=>{if(finish())needs.action(type,{foodId:id});}});},renderOutfit,clearInput,toast});
+homeLife=createHomeLife({arcade:adventure,guest,storageBackend,onStorageError:storageError,getNearbyObjects:item=>gadgets.items().filter(f=>f.x===item.x&&f.z===item.z&&f.type!==item.type&&canInteract(f)).map(f=>({item:f,label:furnitureByType.get(f.type).label})),onAction:furnitureAction,onDropGadget:dropGadget,onUseGadget:useGadget,onOutfit:id=>avatar.setOutfit(id),onHeld:id=>avatar.setHeldItem(id),onGesture:type=>avatar.playGesture(type==='change'?'reach':type,.8),onRead:()=>{needs.action('read');avatar.playGesture('read',2);},onConsume:(id,finish)=>{const type=FOODS.find(f=>f.id===id)?.drink?'drink':'eat';return startInteraction(type,{duration:2,label:type==='drink'?'Пьёшь':'Ешь',gesture:type,finish:()=>{if(finish())needs.action(type,{foodId:id});}});},renderOutfit,clearInput,toast});
 fishing=createFishing({THREE,scene,avatar,getPlayer:()=>player,
  getSpot:()=>{if(mode!=='play'||activity||interaction||sleepRemaining||player.jumpHeight>.02||!canMove(player.x,player.z)||isInside(state,player.x,player.z))return null;const spot=getFishingSpot(player.x,player.z);return spot&&lineClear(player,spot.target)?spot:null;},
  onStart:()=>{if(mode!=='play'||interaction||activity||sleepRemaining)return false;clearInput();homeLife.close();setInteractionButtons(true);player.facing=Math.atan2(player.x-POND.x,player.z-POND.z);player.yaw=player.facing;updateCamera();return true;},

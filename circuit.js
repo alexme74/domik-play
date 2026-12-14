@@ -1,6 +1,6 @@
 import {initializeField,fieldPose,onField} from './airfield.js?v=room2';
 import {offset,isPlane,countBuggies} from './buggy.js?v=room2';
-import {applyPiece} from './model.js?v=tv1';
+import {applyPiece} from './model.js?v=raid1';
 
 // Stay within the original -24…40 plot. The bend in the southwest crosses
 // the runway ahead of the hangar. The apron leads to the open doors.
