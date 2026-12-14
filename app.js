@@ -1,4 +1,5 @@
-import {createAdventure} from './adventure.js?v=snd1';
+import {createAdventure} from './adventure.js?v=look1';
+import {createMouseLook} from './mouse-look.js?v=look1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
 import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=hp1';
 import {createTelevision} from './television.js?v=tv1';
@@ -22,11 +23,11 @@ import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
 import { createForest } from './forest.js?v=room2';
-import { createAvatar } from './avatar.js?v=ray1';
+import { createAvatar } from './avatar.js?v=look1';
 import { createHomeLife } from './home-life.js?v=tv1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
 import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
-import { createDaylight } from './daylight.js?v=summer1';
+import { createDaylight } from './daylight.js?v=look1';
 import { createPlacementPreview } from './placement-preview.js?v=tv1';
 import { createPets } from './pets.js?v=room2';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
@@ -34,7 +35,7 @@ import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=ray1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=ray1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=look1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
 import { createWildlife } from './wildlife.js?v=tv1';
@@ -102,6 +103,7 @@ sunlight.position.set(-8,18,10);sunlight.castShadow=true;
 const shadowSize=mobileGPU?1024:1536;
 sunlight.shadow.mapSize.set(shadowSize,shadowSize);
 Object.assign(sunlight.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:85});
+sunlight.shadow.camera.updateProjectionMatrix();
 sunlight.shadow.normalBias=.035; sunlight.shadow.bias=-.0003;scene.add(sunlight);
 sunlight.target.position.set(8,0,8);scene.add(sunlight.target);
 const world = new THREE.Group();scene.add(world);
@@ -400,11 +402,13 @@ function updateViewControl(){
  document.body.classList.toggle('first-person',mode==='play'&&firstPerson);
  avatar.group.visible=mode==='play'&&!firstPerson;
 }
-function toggleCameraView(){
+function toggleCameraView(keyboard=false){
  if(mode!=='play')return;
+ mouseLook.reset();adventure.stop();drag=null;
  firstPerson=!firstPerson;
  try{localStorage.setItem('domik-camera-view',firstPerson?'first':'third');}catch{}
  updateViewControl();updateCamera();updateCutaway(1);
+ if(firstPerson&&keyboard===true)mouseLook.request();
 }
 function updateCamera(){
  camera.far=mode==='build'?Math.max(8000,view.distance*3):8000;
@@ -418,11 +422,12 @@ function updateCamera(){
    const ride=activity?.ride&&driving.car;
    if(ride){
     const bike=isBike(ride.type),plane=isPlane(ride.type);
-    const seatX=bike?0:(driving.passenger?-1:1)*(plane?.314:.347);
+    const lean=bike&&driving.passenger&&adventure.armed;
+    const seatX=bike?(lean?-.29:0):(driving.passenger?-1:1)*(plane?.314:.347);
     const seatZ=bike?(driving.passenger?-.433:.046):plane?.018:-.121;
     // The eye and the instrument panel use the same chassis transform.
     camera.rotation.set(-ride.pitch,ride.yaw,ride.bank,'YXZ');
-    camera.position.set(seatX,cushionHeight(ride.type)+avatar.eyeHeight.sit,seatZ-.084).applyQuaternion(camera.quaternion);
+    camera.position.set(seatX,cushionHeight(ride.type)+avatar.eyeHeight.sit+(lean?.085:0),seatZ-.084).applyQuaternion(camera.quaternion);
     camera.position.x+=ride.x;camera.position.y+=ride.altitude+chassisY;camera.position.z+=ride.z;
     camera.rotateY(player.yaw-ride.yaw);
     camera.rotateX(-player.firstPitch-(bike?.195:plane?.169:.128));
@@ -448,6 +453,7 @@ addEventListener('resize',resize);
 function setMode(next){
  if(next===mode||(guest&&next!=='play'))return;
  if(activity?.chute||driving.car?.altitude||driving.car?.route){toast('Сначала приземлись');return;}
+ mouseLook.reset();adventure.stop();
  finishPathStroke();
  fishing?.cancel();
  expansionUI?.setActive(false);
@@ -666,8 +672,22 @@ function finishPathStroke(){
  else toast(accepted&&!accepted.area.length?'Здесь уже есть тропинка — ничего не изменилось':'Тропинка должна идти по доступной земле без пола');
 }
 let drag=null;
+function turnView(dx,dy){
+ player.yaw-=dx*.004;
+ if(firstPerson)player.firstPitch=THREE.MathUtils.clamp(player.firstPitch+dy*.004,-1.25,1.25);
+ else player.pitch=THREE.MathUtils.clamp(player.pitch+dy*.004,.15,1.15);
+ updateCamera();
+ if(firstPerson&&player.passenger)avatar.setView(true,true,player.riding,camera);
+}
+const mouseLook=createMouseLook({
+ canvas,enabled:()=>firstPerson&&!exiting&&adventure.mouseReady,
+ steering:()=>activity?.ride&&!driving.passenger,
+ turn:turnView,trigger:()=>adventure.trigger(),stop:adventure.stop
+});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==2)return;canvas.setPointerCapture(e.pointerId);
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0&&e.button!==2)return;
+ if(mouseLook.down(e)){drag=null;return;}
+ canvas.setPointerCapture(e.pointerId);
  if(e.button===0&&mode==='play'&&adventure.armed){
   getGround(e);
   const point=adventure.pick(raycaster);
@@ -679,6 +699,7 @@ canvas.addEventListener('pointermove',e=>{
  if(e.pointerType==='mouse'&&activity?.ride&&!driving.passenger){
   wheel=mouseSteering(e.clientX,innerWidth);return;
  }
+ if(mouseLook.move(e))return;
  if(mode==='build')hoverPointer={clientX:e.clientX,clientY:e.clientY};
  if(!drag){updateGhost();return;}
  if(drag.path){paintPath(e);return;}
@@ -687,10 +708,8 @@ canvas.addEventListener('pointermove',e=>{
  if(drag.moved){
   if(mode==='build'){
    if(drag.pan){const b=getWorldBounds(state),pad=expansionUI?.active?TILE_SIZE:0,k=view.distance*.0015;view.target.x=THREE.MathUtils.clamp(view.target.x+(-dx*Math.cos(view.yaw)-dy*Math.sin(view.yaw))*k,b.minX-pad,b.maxX+pad);view.target.z=THREE.MathUtils.clamp(view.target.z+(dx*Math.sin(view.yaw)-dy*Math.cos(view.yaw))*k,b.minZ-pad,b.maxZ+pad);}
-   else{view.yaw-=dx*.007;view.pitch=THREE.MathUtils.clamp(view.pitch+dy*.005,.25,1.4);}placementPreview.hide();}
-
-  else{player.yaw-=dx*.004;if(firstPerson)player.firstPitch=THREE.MathUtils.clamp(player.firstPitch+dy*.004,-1.25,1.25);else player.pitch=THREE.MathUtils.clamp(player.pitch+dy*.004,.15,1.15);}
-  updateCamera();
+   else{view.yaw-=dx*.007;view.pitch=THREE.MathUtils.clamp(view.pitch+dy*.005,.25,1.4);}placementPreview.hide();updateCamera();}
+  else turnView(dx,dy);
  }
  drag.lastX=e.clientX;drag.lastY=e.clientY;
  updateGhost();
@@ -806,7 +825,7 @@ function lineClear(from,to){
  return !state.walls.some(w=>{if(w.type==='door')return false;const ax=w.axis==='x',denom=ax?to.z-from.z:to.x-from.x;if(Math.abs(denom)<.0001)return false;const t=((ax?w.z:w.x)-(ax?from.z:from.x))/denom;if(t<=0||t>=1)return false;const cross=(ax?from.x:from.z)+t*(ax?to.x-from.x:to.z-from.z);return cross>(ax?w.x:w.z)-.05&&cross<(ax?w.x:w.z)+1.05;});
 }
 function canInteract(item){if(item.carId&&adventure.disabled(item.carId))return false;const info=furnitureByType.get(item.type),pos=itemPosition(item);return info&&(info.interactive||info.activity||info.openable)&&Math.hypot(pos.x-player.x,pos.z-player.z)<(isPlane(item.type)?3.5:isVehicle(item.type)?2.42:1.7)&&reachable(item);}
-function clearInput(){adventure.stop();wheel=0;hand?.reset();keys.clear();touchMoves.clear();moving=false;drag=null;}
+function clearInput(){mouseLook.reset();adventure.stop();wheel=0;hand?.reset();keys.clear();touchMoves.clear();moving=false;drag=null;}
 function setInteractionButtons(disabled){for(const id of ['inventory','use-held','stow-held','drop-gadget','jump-control'])if($('#'+id))$('#'+id).disabled=disabled;}
 function cancelInteraction(){if(!interaction)return;const old=interaction;interaction=null;avatar.clearGesture();$('#interaction-progress').hidden=true;setInteractionButtons(false);if(old.type==='toilet')stopActivity(true);}
 function startInteraction(type,{duration=1.5,label='',gesture='reach',finish=()=>{},target=null}={}){
@@ -1155,6 +1174,7 @@ if(!guest)createSaveButton($('.header-right'),async()=>{
 $('#main-menu-button').addEventListener('click',exitToMenu);
 addEventListener('keydown',e=>{
  if($('dialog[open]'))return;
+ if(e.code==='Escape'&&(e.repeat||mouseLook.escape()))return;
  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
  if(e.code==='Escape'){if(!$('#pet-details').hidden){$('#pet-details').hidden=true;$('#pets-toggle').setAttribute('aria-expanded','false');$('#pets-toggle').focus();return;}if(fishing?.active){fishing.cancel();return;}if(pathStroke){pathStroke=null;clearGroup(trailPreview);drag=null;return;}if(expansionUI?.active)expansionUI.setActive(false);else if(interaction)cancelInteraction();else if(sleepRemaining)wakeUp(false);else if(activity)stopActivity();else if(homeLife.context)homeLife.closeContext();else if(moveSource){cancelMove();updateHint();}else if(mode==='play')setMode('build');return;}
  if(mode==='build'){
@@ -1168,7 +1188,7 @@ addEventListener('keydown',e=>{
    if(e.code==='KeyR'&&!e.repeat){adventure.trigger();return;}
    const command=({KeyB:'lights',KeyH:'horn',KeyQ:'flight',KeyJ:'chute',KeyM:'sound'})[e.code];
    if(activity?.ride&&command){if(!e.repeat)instruments.command(command);return;}
-   if(e.code==='KeyV'){if(!e.repeat)toggleCameraView();}else if(e.code==='KeyF'&&!e.repeat){if(!fishing?.action())toast('Для рыбалки подойди к берегу озера');}else if(e.code==='KeyE'&&!e.repeat)interact();else if(e.code==='KeyL'&&!e.repeat)toggleLeash();else if(e.code==='KeyI'&&!activity?.ride&&!activity?.chute&&!e.repeat&&!sleepRemaining&&!interaction&&!fishing?.active){clearInput();homeLife.inventory();}else if(e.code==='Space'&&!e.repeat){if(activity?.ride)keys.add(e.code);else if(activity)stopActivity();else jump();}else keys.add(e.code);}
+   if(e.code==='KeyV'){if(!e.repeat)toggleCameraView(true);}else if(e.code==='KeyF'&&!e.repeat){if(!fishing?.action())toast('Для рыбалки подойди к берегу озера');}else if(e.code==='KeyE'&&!e.repeat)interact();else if(e.code==='KeyL'&&!e.repeat)toggleLeash();else if(e.code==='KeyI'&&!activity?.ride&&!activity?.chute&&!e.repeat&&!sleepRemaining&&!interaction&&!fishing?.active){clearInput();homeLife.inventory();}else if(e.code==='Space'&&!e.repeat){if(activity?.ride)keys.add(e.code);else if(activity)stopActivity();else jump();}else keys.add(e.code);}
 });
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyR')adventure.stop();});
 addEventListener('blur',()=>{adventure.stop();wheel=0;driving.silence();finishPathStroke();keys.clear();touchMoves.clear();drag=null;});
@@ -1202,9 +1222,10 @@ function tick(time){
  if(document.hidden||time+.6<nextPaint){requestAnimationFrame(tick);return;}
  const interval=1000/(mode==='build'&&!drag&&!driving.autopilot?30:60);
  nextPaint=time-nextPaint>interval?time+interval:nextPaint+interval;
- if(time>=nextShadow){
+ // Moving meshes must never sample the previous pose's shadow depth.
+ if(mode==='play'||time>=nextShadow){
   renderer.shadowMap.needsUpdate=true;
-  nextShadow=time+(mode==='build'?100:mobileGPU?70:48);
+  nextShadow=time+100;
  }
  const dt=document.hidden?0:Math.max(0,Math.min((time-lastTime)/1000,.04));lastTime=time;
  const running=keys.has('ShiftLeft')||hand.motion.run;
@@ -1258,8 +1279,9 @@ function tick(time){
  updatePetHud(dt);
  const lightState=daylight.update(dt,mode==='play'?player:view.target);if(mode==='build'){scene.fog.near=Math.max(35,view.distance*1.05);scene.fog.far=Math.max(110,view.distance*2.2);}$('#clock-label').textContent=lightState.label;document.body.classList.toggle('night',lightState.night>.5);forest.update({night:lightState.night,time:time/1000,camera,player,playing:mode==='play'});
  multiplayer?.update(dt,mode==='play'&&moving);
+ avatar.setView(mode==='play',firstPerson,player.riding,player.passenger?camera:null);
  adventure.update(dt,mode==='play');
- avatar.setView(mode==='play',firstPerson,player.riding);
+ mouseLook.sync();
  television.update(dt,camera);
  renderer.render(scene,camera);
  const controls=mode==='play'&&firstPerson&&activity?.ride&&!driving.passenger?driving.car:null;

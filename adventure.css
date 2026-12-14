@@ -83,6 +83,10 @@ body.playing .game #player-needs{grid-template-columns:repeat(5,minmax(0,1fr))}
  body:not(.riding) #arcade-hud meter{bottom:109px;width:96px}
 }
 body.riding:not(.driving-view) #arcade-hud{bottom:calc(env(safe-area-inset-bottom) + 123px)}
+@media(min-width:981px) and (min-height:551px) and (pointer:fine){
+ body.riding.first-person:not(.driving-view):has(#arcade-hud:not([hidden]) button:not([hidden])) .game .dashboard,
+ body.riding.first-person:not(.driving-view) #arcade-hud{left:calc(var(--safe-l,0px) + 18px);right:auto;transform:none}
+}
 @media(orientation:portrait) and (max-width:760px){
  body.riding #arcade-hud,body.riding:not(.driving-view) #arcade-hud{left:58%;bottom:calc(env(safe-area-inset-bottom) + 10px);gap:4px;flex-direction:column}
  body.riding #arcade-hud span{font-size:12px;padding:6px 8px}

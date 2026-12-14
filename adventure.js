@@ -8,7 +8,7 @@ import {createShotAudio} from './arcade-audio.js?v=snd1';
 export function createAdventure(ctx){
  const {THREE,scene,avatar,player,id,online,clock,refresh,toast,clearGroup,groups,canPlay,clear,vehiclePosition,restore,disembark}=ctx;
  const hud=document.createElement('div');hud.id='arcade-hud';hud.hidden=true;
- hud.innerHTML='<span class="equipment"></span><button type="button" aria-label="Игровой выстрел" title="Удерживай R или кнопку">✦</button><meter min="0" max="100" aria-label="Прочность техники" hidden></meter>';
+ hud.innerHTML='<span class="equipment"></span><button type="button" aria-label="Игровой выстрел" title="От первого лица — левая кнопка мыши. Также можно удерживать R или эту кнопку">✦</button><meter min="0" max="100" aria-label="Прочность техники" hidden></meter>';
  document.body.append(hud);
  const label=hud.querySelector('span'),button=hud.querySelector('button'),meter=hud.querySelector('meter');
  const queue=[],bursts=new Set(),visibleDamage=new Map(),flashes=new Map();
@@ -222,7 +222,7 @@ export function createAdventure(ctx){
    dot.classList.toggle('on-target',!!target);
   }
  }
- return {get armed(){return !!bag.kind;},get life(){return bag.life;},receive,request:()=>queue[0],trigger,stop,disabled,update,reset:treasures.reset,
+ return {get armed(){return !!bag.kind;},get mouseReady(){return ready()&&canPlay();},get life(){return bag.life;},receive,request:()=>queue[0],trigger,stop,disabled,update,reset:treasures.reset,
   prepare,pick,near:()=>treasures.nearby(player,clear),open:chest=>treasures.open(chest,bag),
   dispose(){stop();audio.dispose();for(const tick of bursts)tick(10);treasures.dispose();trapEffect.remove();dot.remove();hud.remove();}};
 }

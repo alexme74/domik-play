@@ -1,6 +1,24 @@
 import * as THREE from './vendor/three.module.js';
 
+// Snap in the sun camera's plane. Moving by a fraction of a shadow texel
+// must not change the sample pattern on stationary surfaces.
+function shadowFollower(light){
+ const direction=new THREE.Vector3(-16,26,13);
+ const right=new THREE.Vector3().crossVectors(light.up,direction).normalize();
+ const up=new THREE.Vector3().crossVectors(direction,right).normalize();
+ const {camera,mapSize}=light.shadow;
+ const stepX=(camera.right-camera.left)/mapSize.x,stepY=(camera.top-camera.bottom)/mapSize.y;
+ return ({x,z})=>{
+  const center=light.target.position.set(x,0,z);
+  const u=center.dot(right),v=center.dot(up);
+  center.addScaledVector(right,Math.round(u/stepX)*stepX-u);
+  center.addScaledVector(up,Math.round(v/stepY)*stepY-v);
+  light.position.copy(center).add(direction);
+ };
+}
+
 export function createDaylight({scene,hemi,sunlight,storageBackend,onStorageError}){
+ const followShadow=shadowFollower(sunlight);
  const storageKey='domik-time-v2',saveInterval=5,hoursPerSecond=.1;
  let backend=storageBackend;
  try{if(backend===undefined)backend=globalThis.localStorage;}catch(error){onStorageError?.(error);}
@@ -51,7 +69,7 @@ export function createDaylight({scene,hemi,sunlight,storageBackend,onStorageErro
   hemi.color.set('#8caad8').lerp(new THREE.Color('#e8f9ff'),brightness);
   hemi.groundColor.set('#314858').lerp(new THREE.Color('#9a9e7c'),brightness);hemi.intensity=.75+brightness*.95;
   sunlight.color.copy(moonColor).lerp(sunColor,brightness);sunlight.intensity=.65+brightness*2.05;
-  sunlight.position.set(anchor.x-16,26,anchor.z+13);sunlight.target.position.set(anchor.x,0,anchor.z);
+  followShadow(anchor);
   for(let i=0;i<houseLights.length;i++)houseLights[i].intensity=i<activeLights?night*10+.35:0;
   const minutes=Math.floor((playHour+1e-9)*60)%1440,h=Math.floor(minutes/60),m=minutes%60;
   return {night,mode:buildMode,label:`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`,hour:playHour,visualHour,playing};

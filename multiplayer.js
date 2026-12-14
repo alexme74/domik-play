@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=ray1';
+import {createAvatar} from './avatar.js?v=look1';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 

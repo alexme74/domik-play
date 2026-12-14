@@ -114,8 +114,10 @@ export function createAvatar({scene,appearance}){
   }
  }
  const arms=[],legs=[];
+ const shoulders=new THREE.Group();
+ shoulders.matrixAutoUpdate=false;body.add(shoulders);
  for(const side of [-1,1]){
-  const arm=new THREE.Group();arm.name=side<0?'left-arm':'right-arm';arm.position.set(side*(female?.217:.226),.345,0);body.add(arm);
+  const arm=new THREE.Group();arm.name=side<0?'left-arm':'right-arm';arm.position.set(side*(female?.217:.226),.345,0);shoulders.add(arm);
   if(female)arm.scale.set(.91,1,.91);
   S(arm,0,-.006,0,.078,'#db9950',[1,.94,1],'top');
   S(arm,0,-.095,0,.066,skin,[1,1.75,.97]);const sleeve=C(arm,0,-.095,0,.077,.068,.20,'#db9950','top');
@@ -490,10 +492,30 @@ export function createAvatar({scene,appearance}){
   }
  }
  setOutfit(DEFAULT_OUTFIT);setPose(null);setHeldItem(null);clearGesture();
+ // Small trim, fingers and facial details still receive light but need
+ // not cast separate, unstable shadows only a couple of texels wide.
+ avatar.traverse(mesh=>{
+  if(!mesh.isMesh||!mesh.castShadow)return;
+  if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();
+  if(mesh.geometry.boundingSphere.radius*mesh.scale.length()/Math.sqrt(3)<.045)mesh.castShadow=false;
+ });
  // In first person draw the same animated hands and prop as other players see.
- let armsOnly=false;
- function setView(playing,first,riding){
-  const showArms=!!(playing&&first&&!riding&&prize.visible&&held.visible&&gear.kind);
+ let armsOnly=false,passengerView=false;
+ // Keep the actual seated forearms in the camera frame, even when looking
+ // back. The same prop and pivot drive the spark and the visible motion.
+ const seatFrame=new THREE.Matrix4().makeScale(body.scale.x*heightScale,heightScale,heightScale);
+ seatFrame.setPosition(.03*heightScale,-.53*heightScale,-.055*heightScale);
+ function setView(playing,first,riding,passengerCamera=null){
+  const seatView=passengerCamera&&(riding==='car'||riding==='bike');
+  const showArms=!!(playing&&first&&(!riding||seatView)&&prize.visible&&held.visible&&gear.kind);
+  if(showArms&&seatView){
+   body.updateWorldMatrix(true,false);
+   shoulders.matrix.copy(body.matrixWorld).invert().multiply(passengerCamera.matrixWorld).multiply(seatFrame);
+   shoulders.matrixWorldNeedsUpdate=true;
+   passengerView=true;
+  }else if(passengerView){
+   shoulders.matrix.identity();shoulders.matrixWorldNeedsUpdate=true;passengerView=false;
+  }
   avatar.visible=playing&&(!first||showArms);
   if(showArms===armsOnly)return;
   armsOnly=showArms;
