@@ -1,5 +1,5 @@
-import {attachAnimal} from './animal-rigs.js?v=lifeart1';
-import {strokeBundle} from './strands.js';
+import {attachAnimal} from './animal-rigs.js?v=glade2';
+import {strokeBundle} from './strands.js?v=glade2';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const finite=(value,fallback=0)=>Number.isFinite(value)?value:fallback;

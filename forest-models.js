@@ -28,7 +28,7 @@ export async function preloadForestModels(names){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),9000);
   try{
-   const response=await fetch(new URL('./'+name+'.glb?v=lifeart1',import.meta.url),{signal:controller.signal});
+   const response=await fetch(new URL('./'+name+'.glb?v=glade2',import.meta.url),{signal:controller.signal});
    if(!response.ok)throw new Error(String(response.status));
    await decodeForestModel(name,await response.arrayBuffer());
   }catch(error){

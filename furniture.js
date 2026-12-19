@@ -1,4 +1,4 @@
-import {attachAnimal} from './animal-rigs.js?v=lifeart1';
+import {attachAnimal} from './animal-rigs.js?v=glade2';
 import {buildRack} from './arsenal.js?v=giants1';
 import {isBike,isPlane} from './buggy.js?v=giants1';
 import {motorModel} from './motors.js?v=giants1';
@@ -9,7 +9,7 @@ import { FURNITURE_BY_TYPE } from './catalog.js?v=raid1';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js?v=tv1';
 import {roundedBox} from './avatar-geometry.js?v=grove1';
-import {strokeBundle} from './strands.js';
+import {strokeBundle} from './strands.js?v=glade2';
 
 // The entire landscape on the TV is one unlit mesh. It stays legible at night
 // without a second render target, texture uploads or a light per screen.

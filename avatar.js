@@ -6,8 +6,9 @@ import {createFabric} from './tailor.js?v=hood1';
 import {GADGETS,addGadgetVisual} from './gadgets.js?v=tv1';
 import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
-import {createPerson,addTrout} from './people.js?v=lifeart1';
-import {addAvatarFace} from './avatar-face.js?v=lifeart1';
+import {createStride} from './stride.js?v=glade2';
+import {createPerson,addTrout} from './people.js?v=glade2';
+import {addAvatarFace} from './avatar-face.js?v=glade2';
 
 import {makeCanopy} from './parachute.js?v=giants1';
 import {equipment,canFireFrom} from './arcade-rules.js?v=giants1';
@@ -31,7 +32,7 @@ export function createAvatar({scene,appearance}){
  body.scale.x=female?.9:1;
  avatar.userData.appearance=look;
  const person=createPerson(look,(mesh,key)=>palette[key].push(mesh));
- if(person)avatar.userData.blenderModel=look.sex;
+ if(person){avatar.userData.blenderModel=look.sex;body.scale.set(female?.765:.84,1,.878);}
  const torsoProfile=female?
  [[0,-.008],[.145,-.008],[.18,.004],[.181,.04],[.174,.075],[.166,.11],[.16,.17],[.174,.25],[.194,.329],[.19,.365],[.163,.397],[.112,.432],[.074,.445]]:
  [[0,-.008],[.145,-.008],[.174,.004],[.177,.04],[.169,.075],[.178,.11],[.185,.17],[.204,.27],[.213,.34],[.205,.38],[.178,.409],[.12,.44],[.079,.445]];
@@ -76,10 +77,14 @@ export function createAvatar({scene,appearance}){
  }
  head.scale.set(1.13+youth*.078,1.04+youth*.063,1.05+youth*.062);
  head.scale.x/=body.scale.x;
- if(person){head.scale.multiplyScalar(.798);head.position.y=.501;}
+ if(person){head.scale.set((.638+.057*youth)/body.scale.x,.647+.059*youth,(.681+.041*youth)/body.scale.z);head.position.y=.484;}
  for(const part of body.children.slice(headPartsStart)){head.add(part);part.position.y-=.49;}body.add(head);
  const backpack=new THREE.Group();backpack.name='backpack';body.add(backpack);
- B(backpack,0,.21,.19,.29,.35,.15,'#587b69');B(backpack,0,.16,.275,.22,.19,.045,'#4e705e');B(backpack,0,.23,.301,.18,.012,.008,'#d2b17c');for(const x of [-.115,.115])B(backpack,x,.3,-.14,.045,.28,.025,'#c27d3a');
+ if(person)person.backpack(backpack);
+ else{
+  B(backpack,0,.21,.19,.29,.35,.15,'#587b69');B(backpack,0,.16,.275,.22,.19,.045,'#4e705e');B(backpack,0,.23,.301,.18,.012,.008,'#d2b17c');
+  for(const x of [-.115,.115])B(backpack,x,.3,-.14,.045,.28,.025,'#c27d3a');
+ }
  const {hood,fit:fitHood}=makeHoodie(body,dress,torsoProfile);
  const coat=C(body,0,-.04,0,.192,.222,.3,'#db9950','top',32);coat.scale.z=.72;coat.name='coat-hem';const coatScaleY=coat.scale.y;
  // Shape the pleats in the garment itself so that they follow sitting and resting poses.
@@ -126,6 +131,7 @@ export function createAvatar({scene,appearance}){
  for(const side of [-1,1]){
   const arm=new THREE.Group();arm.name=side<0?'left-arm':'right-arm';arm.position.set(side*(female?.217:.226),.345,0);shoulders.add(arm);
   if(female)arm.scale.set(.91,1,.91);
+  if(person)arm.position.x-=side*.012;
   if(person){person.limbs({arm,rig,side,arms,legs});continue;}
   S(arm,0,-.006,0,.078,'#db9950',[1,.94,1],'top');
   S(arm,0,-.095,0,.066,skin,[1,1.75,.97]);const sleeve=C(arm,0,-.095,0,.077,.068,.20,'#db9950','top');
@@ -155,6 +161,7 @@ export function createAvatar({scene,appearance}){
   for(const z of [-.04,-.008]){const line=B(lace,side*.09,-.262,z,.01,.052,.015,'#fff6df','accent');line.rotation.x=.48;}
   legs.push({leg,knee,trouser,boot,lace});
  }
+ const stride=person?createStride({legs,arms,body,rig,head,heightScale,seniority}):null;
  const held=new THREE.Group();held.name='held-item';held.position.set(.005,-.225,-.025);arms[1].elbow.add(held);
  const helmet=new THREE.Group(),vest=new THREE.Group(),prize=new THREE.Group();
  head.add(helmet);body.add(vest);held.add(prize);
@@ -315,10 +322,10 @@ export function createAvatar({scene,appearance}){
   for(const a of arms){
    a.puffSleeve.visible=a.ribbon.visible=skirt.visible;
    a.cuff.visible=a.wrist.visible=!shortSleeves;
-   if(person)a.upper.visible=a.lower.visible=shortSleeves;else a.joint.visible=!shortSleeves;
-   a.sleeve.scale.y=a.sleeveScaleY*(shortSleeves?.7:1);
+   if(person)a.upper.visible=a.lower.visible=a.sleeve.visible=shortSleeves;else a.joint.visible=!shortSleeves;
+   a.sleeve.scale.y=a.sleeveScaleY*(shortSleeves?.69:1);
   }
-  for(const l of legs){l.trouser.visible=!outfit.shorts;if(person)l.calf.visible=!!outfit.shorts;l.boot.visible=outfit.shoeStyle==='boots';l.lace.visible=outfit.shoeStyle==='sneakers';}
+  for(const l of legs){l.trouser.visible=!outfit.shorts;if(person)l.shorts.visible=l.calf.visible=!!outfit.shorts;l.boot.visible=outfit.shoeStyle==='boots';l.lace.visible=outfit.shoeStyle==='sneakers';}
   return outfit.id;
  }
  function setPose(next){
@@ -332,7 +339,7 @@ export function createAvatar({scene,appearance}){
  const carryRotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2);
  function reach(part,x,down,forward){
   const side=x-part.arm.position.x,flat=Math.hypot(side,forward);
-  const upper=.22,lower=.205;
+  const upper=person?.263:.22,lower=.205;
   const bend=Math.acos(THREE.MathUtils.clamp((flat*flat+down*down-upper*upper-lower*lower)/(2*upper*lower),-1,1));
   const lift=Math.atan2(flat,down)-Math.atan2(lower*Math.sin(bend),upper+lower*Math.cos(bend));
   part.arm.rotation.set(lift,Math.atan2(-side,forward),0,'YXZ');
@@ -421,6 +428,8 @@ export function createAvatar({scene,appearance}){
   skirt.scale.set(pose==='sit'?.8:1,1,pose==='sit'?.32:pose==='lie'?.62:1);
   coat.scale.y=coatScaleY*(pose==='sit'?.5:1);coat.position.y=pose==='sit'?.06:-.04;
   for(let i=0;i<2;i++){
+   arms[i].elbow.rotation.set(0,0,0);
+   if(person)arms[i].hand.rotation.y=0;
    legs[i].leg.rotation.set(0,0,0,'XYZ');
    legs[i].knee.rotation.set(0,0,0,'XYZ');
    legs[i].leg.rotation.x=pose==='sit'?Math.PI/2:pose==='lie'?1.45:(i===0?swing:-swing);
@@ -439,7 +448,7 @@ export function createAvatar({scene,appearance}){
      const bike=player.riding==='bike',plane=player.riding==='plane';
      const forward=(bike?.318:plane?.353:.399)/heightScale+.345*Math.sin(body.rotation.x);
      const down=.345*Math.cos(body.rotation.x)+.096-(bike?.255:plane?.293:.32)/heightScale;
-     const upper=.22,lower=.205,reach=Math.min(upper+lower,Math.hypot(forward,down));
+     const upper=person?.263:.22,lower=.205,reach=Math.min(upper+lower,Math.hypot(forward,down));
      const elbow=Math.acos(THREE.MathUtils.clamp((reach*reach-upper*upper-lower*lower)/(2*upper*lower),-1,1));
      arms[i].arm.rotation.x=Math.atan2(forward,down)-Math.atan2(lower*Math.sin(elbow),upper+lower*Math.cos(elbow))-body.rotation.x;
      arms[i].arm.rotation.z=side*(bike?.08:-.24);
@@ -450,6 +459,7 @@ export function createAvatar({scene,appearance}){
    else if(landingTime&&!pose){const soften=Math.sin(landingTime/.18*Math.PI);legs[i].leg.rotation.x+=.16*soften;legs[i].knee.rotation.x-=.32*soften;}
   }
   if(landingTime&&!pose)rig.position.y-=Math.sin(landingTime/.18*Math.PI)*.035;
+  stride?.({player,dt,moving,pose,airborne,jumpHeight,jumpVelocity,turn:delta,gliding,landingTime,aiming:!!gear.kind,heldItem});
   if(gliding)for(let i=0;i<2;i++){
    arms[i].arm.rotation.set(.15,0,(i===0?-1:1)*2.65);arms[i].elbow.rotation.x=.48;
    legs[i].leg.rotation.x=.46+i*.12;legs[i].knee.rotation.x=-.71;
@@ -472,7 +482,12 @@ export function createAvatar({scene,appearance}){
    const blend=(current,target)=>THREE.MathUtils.lerp(current,target,weight);
    const arm=(i,x,y,z,elbow)=>{const part=arms[i];part.arm.rotation.x=blend(part.arm.rotation.x,x);part.arm.rotation.y=blend(part.arm.rotation.y,y);part.arm.rotation.z=blend(part.arm.rotation.z,z);part.elbow.rotation.x=blend(part.elbow.rotation.x,elbow);};
    if(gesture.type==='wave'){
-    arm(1,.28,0,2.25+.32*Math.sin(t*12),.55);
+    if(person){
+     arm(1,.17,.04,1.44+.06*Math.sin(t*5),.37);
+     arms[1].elbow.rotation.z=(1.58+.426*Math.sin(t*10))*weight;
+     arms[1].hand.rotation.y=1.193*weight;
+     body.rotation.y-=.148*weight;
+    }else arm(1,.28,0,2.25+.32*Math.sin(t*12),.55);
     head.rotation.z=.10*weight;
    }else if(gesture.type==='five'){
     arm(1,1.93,.22,.12,.36);
@@ -531,6 +546,7 @@ export function createAvatar({scene,appearance}){
   if(showArms===armsOnly)return;
   armsOnly=showArms;
   avatar.traverse(node=>{if(node.isMesh)node.layers.mask=armsOnly?0:1;});
+  if(armsOnly&&person)for(const {cuff} of arms)cuff.layers.mask=1;
   if(armsOnly)for(const {elbow} of arms)elbow.traverse(node=>{if(node.isMesh)node.layers.mask=1;});
  }
  const handPosition=new THREE.Vector3(),rodTipPosition=new THREE.Vector3();
@@ -538,6 +554,6 @@ export function createAvatar({scene,appearance}){
  function getHandPosition(){avatar.updateWorldMatrix(true,true);return arms[0].elbow.localToWorld(handPosition.set(0,-.205,0));}
  function getRodTipPosition(){avatar.updateWorldMatrix(true,true);return rodTip.getWorldPosition(rodTipPosition);}
  const eyeHeight={stand:heightScale*(AVATAR_EYE_HEIGHT.stand+youth*.038),sit:heightScale*(AVATAR_EYE_HEIGHT.sit+youth*.038),lie:AVATAR_EYE_HEIGHT.lie};
- if(person)eyeHeight.stand=heightScale*(.57+head.position.y+.2175*head.scale.y)+.015;
+ if(person)eyeHeight.stand=heightScale*(.676+head.position.y+.2175*head.scale.y)+.015;
  return {group:avatar,eyeHeight,heightScale,update,setView,setOutfit,setPose,setGear,setHeldItem,getHandPosition,getRodTipPosition,prizePivot,pointPrize,arcadeRay,playGesture,clearGesture,get gesture(){return gesture?.type||null;}};
 }

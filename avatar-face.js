@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {HAIR_COLORS,SKIN_TONES,EYE_COLORS} from './appearance.js?v=grove1';
-import {strokeBundle} from './strands.js';
+import {strokeBundle} from './strands.js?v=glade2';
 
 const blend=(color,to,t)=>'#'+new THREE.Color(color).lerp(new THREE.Color(to),t).getHexString();
 const smooth=THREE.MathUtils.smoothstep;
@@ -119,15 +119,15 @@ export function addHair(body,S,style,color,rx,ry,silver){
  if(style==='bald')return ()=>{};
  const close=style==='buzz',thick=close?.005:.016;
  // Both triangles of the last row are needed along the open hairline.
- const cap=new THREE.PlaneGeometry(1,1,64,24),pos=cap.attributes.position,colors=[];
+ const cap=new THREE.PlaneGeometry(1,1,128,24),pos=cap.attributes.position,colors=[];
  const root=new THREE.Color(color),grey=new THREE.Color('#f0ece7');
  for(let i=0;i<pos.count;i++){
-  const a=(i%65)/64*Math.PI*2,front=Math.max(0,-Math.sin(a));
-  const edge=1.74+.51*Math.sin(a)-.17*front**2+.035*Math.cos(a*5);
-  const t=Math.floor(i/65)/24*edge;
+  const a=(i%129)/128*Math.PI*2,front=Math.max(0,-Math.sin(a));
+  const edge=1.769+.531*Math.sin(a)-.173*front**2+.031*Math.cos(a*5)+.017*Math.cos(a*17);
+  const t=Math.floor(i/129)/24*edge;
   pos.setXYZ(i,-(rx+thick)*Math.cos(a)*Math.sin(t),(ry+thick)*Math.cos(t),(.15+thick)*Math.sin(a)*Math.sin(t));
   const greyAmount=Math.pow(Math.abs(Math.cos(a)),6)*silver*.63;
-  const strand=root.clone().lerp(grey,greyAmount).multiplyScalar(.91+.09*Math.cos(a*21));
+  const strand=root.clone().lerp(grey,greyAmount).multiplyScalar(.892+.097*Math.cos(a*51+t*3)+.088*Math.cos(a*23+t*2));
   colors.push(strand.r,strand.g,strand.b);
  }
  cap.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));cap.computeVertexNormals();
@@ -137,7 +137,7 @@ export function addHair(body,S,style,color,rx,ry,silver){
  if(close)return ()=>{};
  const deep=blend(color,'#24151c',.23),light=blend(color,'#ffdab2',.046);
  const tone=i=>i%3===0?deep:i%3===1?color:light;
- const fringe=strokeBundle(crown,'swept-locks',12),locks=strokeBundle(lengths,'soft-locks',11);
+ const fringe=strokeBundle(crown,'swept-locks',22,true),locks=strokeBundle(lengths,'soft-locks',22,true);
  const tied=['ponytail','bun','braid'].includes(style);
  const flowing=['long','bob','waves'].includes(style);
  for(const s of [-1,1]){
@@ -161,23 +161,26 @@ export function addHair(body,S,style,color,rx,ry,silver){
    const z=i*.035;
    fringe.stroke([[.039,.88,-.061+z],[s*.051,.893,-.079+z],[s*.117,.854,-.096+z],[s*.149,.798,-.065+z],[s*.151,.72,-.038+z]],.035,tone(i),.12,20);
   }
-  for(let i=0;i<3;i++)fringe.stroke([[.073,.876+i*.009,-.062],[.019,.835+i*.017,-.131],[-.084,.805+i*.015,-.131],[-.145,.765+i*.013,-.065]],.022,tone(i),.11,20);
+  for(let i=0;i<7;i++){
+   const t=i/6;
+   fringe.stroke([[.083,.843+t*.037,-.061+t*.027],[.041,.842+t*.044,-.116+t*.043],[-.031,.814+t*.064,-.137+t*.038],[-.103,.792+t*.061,-.108+t*.022],[-.149,.733+t*.082,-.053+t*.036]],.016+.008*Math.sin(t*Math.PI),tone(i),.027,20);
+  }
  }else{
-  for(let i=-3;i<=3;i++){
-   const x=i*.038;
-   fringe.stroke([[x,.865,-.012],[x+.01,.881-Math.abs(i)*.012,-.075],[x,.846-Math.abs(i)*.009,-.117],[x-.026,.784,-.151+Math.abs(x)*.41]],.035,tone(i+3),.08);
+  for(let i=-5;i<=5;i++){
+   const x=i*.025;
+   fringe.stroke([[x*.951,.874,.032],[x,.898-Math.abs(i)*.009,-.048],[x*.967-.018,.878-.052*Math.abs(i/5),-.103],[x-.029,.831-Math.abs(i)*.004,-.129+Math.abs(x)*.343],[x-.037,.794+.014*Math.sin(i*2),-.149+Math.abs(x-.022)*.489]],.027,tone(i+6),.031,17);
   }
  }
  if(flowing){
   const waves=style==='waves',bob=style==='bob';
-  for(let i=-7;i<=7;i++){
-   const a=i*.267,x=.155*Math.sin(a),z=.152*Math.cos(a);
-   const bottom=(bob?.523:waves?.351:.32)+.018*Math.cos(i*2)+.017*Math.abs(i);
+  for(let i=-10;i<=10;i++){
+   const a=i*.185,x=.155*Math.sin(a),z=.152*Math.cos(a);
+   const bottom=(bob?.523:waves?.351:.32)+.018*Math.cos(i*2)+.009*Math.abs(i);
    const curve=[[x*.78,.845,z*.82],[x,.746,z],[x*1.04,.641,z+.012]];
    if(waves){
     curve.push([x*1.12,.565,z+.036],[x,.50,z+.066],[x*1.14,(.50+bottom)/2,z+.069],[x*.96,bottom,z+.03]);
    }else curve.push([x*1.09,bottom+.064,z+.053],[x*.92,bottom,z+.042]);
-   locks.stroke(curve,.048,tone(i+7),.26,17,.105);
+   locks.stroke(curve,.039,tone(i+10),.078,22,.105);
   }
   for(const s of [-1,1]){
    const tips=waves?[[s*.156,.58,-.09],[s*.19,.519,-.137],[s*.149,.448,-.157],[s*.133,.398,-.144]]:[[s*.167,.61,-.065],[s*.147,.54,-.093]];

@@ -1,4 +1,4 @@
-import {forestActor,preloadForestModels} from './forest-models.js?v=lifeart1';
+import {forestActor,preloadForestModels} from './forest-models.js?v=glade2';
 
 await preloadForestModels(['cat','dog','squirrel','rabbit']);
 
@@ -85,17 +85,26 @@ export function attachAnimal(parent,type,variation=0){
  function animateWild(t,pace,alert){
   const step=t*(rabbit?9:12),hop=Math.max(0,Math.sin(step)),idle=1-pace;
   expression(t,false,pace);
-  body.position.y=height+hop*pace*(rabbit?.144:.073)+.004*idle*Math.sin(t*2.6);
-  body.rotation.x=Math.cos(step)*pace*(rabbit?-.176:-.113)-alert*.092;
-  head.rotation.set(-.14*alert+.053*idle*Math.sin(t*4.7),Math.sin(t*.85)*.16*idle*(1-alert),0);
+  // Squirrels rear up from the haunches when listening. Hares stay low before a bound.
+  const listening=idle*(rabbit?.092+.155*alert:.568+.27*alert+.07*Math.sin(t*1.53));
+  body.rotation.x=Math.cos(step)*pace*(rabbit?-.176:-.113)-listening;
+  const rear=legs[0].position;
+  body.position.y=height+hop*pace*(rabbit?.144:.073)+.004*idle*Math.sin(t*2.6)
+   -rear.z*Math.sin(listening)+rear.y*(1-Math.cos(listening))-(rabbit?.042:.087)*idle;
+  head.rotation.set(.82*listening-.14*alert+.053*idle*Math.sin(t*4.7),Math.sin(t*.85)*.16*idle*(1-alert),.072*Math.sin(t*2.81)*idle);
   for(const ear of ears)ear.rotation.x-=pace*(rabbit?.526:.167)+.132*alert;
   for(const [i,{leg,front,shin,paw}] of joints.entries()){
    const angle=step+(front?0:2.58)+(rabbit?0:i<2?.32:0);
-   leg.rotation.x=Math.sin(angle)*pace*(rabbit?.766:.568);
-   shin.rotation.x=(front?-.43:.624)*Math.max(0,Math.cos(angle))*pace;
-   paw.rotation.x=-.84*(body.rotation.x+leg.rotation.x+shin.rotation.x);
+   if(!front||rabbit)plant(joints[i],front?.036:-.04);
+   else{
+    leg.rotation.x=1.18+.064*Math.sin(t*4.23);
+    shin.rotation.x=-1.384+.075*Math.cos(t*4.23);paw.rotation.x=.62;
+   }
+   leg.rotation.x=leg.rotation.x*idle+Math.sin(angle)*pace*(rabbit?.766:.568);
+   shin.rotation.x=shin.rotation.x*idle+(front?-.43:.624)*Math.max(0,Math.cos(angle))*pace;
+   paw.rotation.x=paw.rotation.x*idle-.84*(body.rotation.x+leg.rotation.x+shin.rotation.x)*pace;
   }
-  tail.rotation.x=Math.sin(step-.5)*pace*(rabbit?.114:.169);
+  tail.rotation.x=Math.sin(step-.5)*pace*(rabbit?.114:.169)+listening;
   tail.rotation.y=Math.sin(t*2.27)*(rabbit?.054:.22);
   if(brush)brush.rotation.z=.164*Math.sin(t*3.19);
  }

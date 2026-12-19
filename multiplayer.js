@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {createAvatar} from './avatar.js?v=lifeart1';
+import {createAvatar} from './avatar.js?v=glade2';
 
 import {motionRecorder,motionTrack} from './motion-stream.js?v=sync1';
 
@@ -127,6 +127,7 @@ export function createMultiplayer({live,pets,session,scene,camera,avatar,player,
   if(peer.line){scene.remove(peer.line);peer.line.geometry.dispose();peer.line.material.dispose();}
   scene.remove(peer.avatar.group);peer.label.remove();peers.delete(id);
   peer.avatar.group.traverse(mesh=>{
+   if(mesh.isSkinnedMesh)mesh.skeleton.dispose();
    if(mesh.parent?.name==='parachute'){
     mesh.geometry.dispose();
     for(const material of [mesh.material].flat())material.dispose();

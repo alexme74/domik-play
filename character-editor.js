@@ -20,15 +20,30 @@ export function createCharacterEditor(form,before,{guest=false}={}){
  const appearance=normalizeAppearance();
  const stage=document.createElement('div'),fields=document.createElement('div');
  stage.className='character-stage';fields.className='character-fields';
- stage.innerHTML=`<svg class="portrait-woods" aria-hidden="true" viewBox="0 0 380 460" preserveAspectRatio="none">
- <defs><path id="pine" d="M0 0 -28 70 -19 68 -39 112 -25 110 -51 164 -4 159 -4 183 4 183 4 159 51 164 25 110 39 112 19 68 28 70Z"/></defs>
- <path d="M0 241Q92 176 208 232T380 170V460H0Z" fill="#c4d7be"/>
- <path d="M0 230Q87 270 231 204T380 197V460H0Z" fill="#aec8ac"/>
- <g fill="#8caf92"><use href="#pine" transform="translate(66 175) scale(.79)"/><use href="#pine" transform="translate(302 163) scale(.84)"/></g>
- <g fill="#68947c"><use href="#pine" transform="translate(0 94) scale(1.5)"/><use href="#pine" transform="translate(372 113) scale(1.3)"/></g>
- <path d="M0 334 Q115 291 251 329 T380 301V460H0Z" fill="#b6cc93"/>
- <path d="M0 358 Q157 421 380 335V460H0Z" fill="#9bb983"/>
- <g fill="#fff4cc"><circle cx="86" cy="360" r="3"/><circle cx="69" cy="355" r="2"/><circle cx="88" cy="386" r="2"/><circle cx="280" cy="371" r="3"/><circle cx="298" cy="380" r="2"/><circle cx="312" cy="345" r="2"/></g>
+ stage.innerHTML=`<svg class="portrait-woods" aria-hidden="true" viewBox="0 0 400 580" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="sunny-grass" x2="0" y2="1"><stop stop-color="#f5ea8c"/><stop offset=".47" stop-color="#b3d969"/><stop offset="1" stop-color="#6cb570"/></linearGradient>
+  <linearGradient id="spruce" x2=".94" y2=".39"><stop stop-color="#12605d"/><stop offset=".73" stop-color="#248165"/><stop offset="1" stop-color="#7dbb70"/></linearGradient>
+  <g id="pine"><path d="M-3 113V77H3V115Z"/><path d="M0 0Q-3 12 -10 25L-7 23L-15 36L-9 34Q-12 40 -21 48L-13 47L-25 64L-16 62Q-22 75 -31 79L-20 78Q-24 88 -35 96Q-22 97 -15 94L-19 99Q-4 95 0 96Q6 100 18 99L14 95Q23 99 35 96Q21 83 20 78L29 81Q20 71 15 61L25 65Q15 52 14 47L22 49L9 35L15 36L7 22L10 23Z"/></g>
+  <g id="firs"><use href="#pine" transform="translate(30 13) scale(.6)"/><use href="#pine" transform="translate(0 2) scale(.82)"/><use href="#pine" transform="translate(59 -13) scale(.94)"/><use href="#pine" transform="translate(96 23) scale(.54)"/></g>
+  <g id="bloom"><path d="M0 1V13L-5 8M0 10L4 6" fill="none" stroke="#569957" stroke-width="1.4"/><g fill="#fffbe6"><ellipse rx="2.2" ry="5.5" transform="rotate(-55)"/><ellipse rx="2.2" ry="5.5" transform="rotate(55)"/><ellipse rx="2" ry="5"/></g><circle r="2.35" fill="#f8b334"/></g>
+  <g id="wildflowers"><use href="#bloom"/><use href="#bloom" transform="translate(9 7) scale(.75)"/><use href="#bloom" transform="translate(26 -13) scale(.64)"/><use href="#bloom" transform="translate(38 5) scale(.89)"/><path fill="#ffdf61" d="M-7 0a3 3 0 1 0 .1 0M23 5a3 3 0 1 0 .1 0M6 -15a2 2 0 1 0 .1 0"/></g>
+ </defs>
+ <path fill="#fffce8" opacity=".81" d="M-1 143q19-23 46-13Q70 88 101 128q16-4 32 10q9-2 23 5ZM224 191q17-12 40-6q26-28 50-6q27-8 50 8l37 4Z"/>
+ <path fill="#badbd0" d="m0 228 36-26 32 21 45-45 43 49 15-19 67 81 65-75 25 27 68-74 4 220H0Z"/>
+ <path fill="#fdf7dc" d="m83 209 30-31 33 38-23-12-11 8-8-11ZM282 239l21-25 20 22-18-8-7 6-3-4Z"/>
+ <path fill="#92c7b5" d="M0 246Q54 200 135 276T400 248V440H0Z"/>
+ <g fill="#7abaaa"><use href="#firs" transform="translate(68 246) scale(.95)"/><use href="#firs" transform="translate(164 255) scale(1.1)"/><use href="#firs" transform="translate(278 222) scale(1.22)"/></g>
+ <path d="M0 288Q92 260 195 322T400 245V446H0Z" fill="#63ae8e"/>
+ <g fill="#429580"><use href="#firs" transform="translate(-19 247) scale(1.51)"/><use href="#firs" transform="translate(288 252) scale(1.46)"/></g>
+ <path d="M0 320Q76 334 201 370Q338 317 400 313V580H0Z" fill="#a3ce75"/>
+ <g fill="url(#spruce)"><use href="#pine" transform="translate(38 184) scale(1.52 1.99)"/><use href="#pine" transform="translate(-12 132) scale(2.19 2.69)"/><use href="#pine" transform="translate(369 189) scale(-1.45 1.94)"/><use href="#pine" transform="translate(400 146) scale(-2.32 2.61)"/></g>
+ <path d="M0 374Q56 354 187 396T400 351V580H0Z" fill="#74b95d"/>
+ <path d="M0 428Q131 398 195 399Q338 368 400 407V580H0Z" fill="url(#sunny-grass)"/>
+ <path d="M0 485Q55 423 252 447Q361 448 400 495Q323 463 230 469T0 485Z" fill="#fff5a4" opacity=".37"/>
+ <g fill="#fff7bf"><path d="M0 532Q52 480 169 478Q314 466 400 523Q298 487 199 498T0 532Z" opacity=".34"/><circle cx="73" cy="311" r="2.4"/><circle cx="324" cy="353" r="2"/><circle cx="45" cy="363" r="2.2"/><circle cx="102" cy="411" r="2"/><circle cx="70" cy="288" r="1.8"/></g>
+ <use href="#wildflowers" transform="translate(15 465)"/><use href="#wildflowers" transform="translate(314 490) scale(1.27)"/><use href="#wildflowers" transform="translate(354 445) scale(.73)"/><use href="#wildflowers" transform="translate(74 526) scale(1.32)"/><use href="#wildflowers" transform="translate(97 435) scale(.66)"/>
+ <path d="M0 493Q32 534 83 544Q174 590 326 553Q388 524 400 517V580H0Z" fill="#459968" opacity=".7"/>
  </svg><div class="model-shadow"></div><canvas aria-label="Персонаж. Потяни, чтобы повернуть"></canvas>
  <div class="portrait-tools switch"><button type="button" data-zoom="body">В полный рост</button><button type="button" data-zoom="face">Лицо</button></div>
  <button type="button" class="turn left" aria-label="Повернуть влево">↶</button><button type="button" class="turn right" aria-label="Повернуть вправо">↷</button>`;
@@ -69,7 +84,20 @@ export function createCharacterEditor(form,before,{guest=false}={}){
   closet.hidden=index===0;look.hidden=index===1;portrait=false;rotation=0;render();
   if(index===1){const current=samples.find(b=>b.dataset.style===outfit.value);closet.scrollTop=Math.max(0,current.offsetTop-closet.offsetTop-6);}
  };
- let preview,portrait=false,rotation=0,drag,closed=false;
+ let preview,portrait=false,rotation=0,drag,closed=false,speed=0;
+ const movement=document.createElement('div');
+ movement.className='motion-demo switch';
+ movement.setAttribute('role','group');movement.setAttribute('aria-label','Движение персонажа');
+ for(const [label,pace] of [['Стойка',0],['Шаг',2.6],['Бег',5.2]]){
+  const btn=document.createElement('button');
+  btn.type='button';btn.textContent=label;btn.dataset.pace=pace;
+  btn.onclick=()=>{
+   if(!speed&&pace&&Math.abs(rotation)<.18)rotation=-.83;
+   speed=pace;render();
+  };
+  movement.append(btn);
+ }
+ if(!guest)stage.append(movement);
  const value=()=>({appearance:normalizeAppearance(appearance),outfit:normalizeOutfit(outfit.value,appearance.sex)});
  function render(){
   for(const b of samples)b.setAttribute('aria-pressed',String(b.dataset.style===outfit.value));
@@ -80,7 +108,9 @@ export function createCharacterEditor(form,before,{guest=false}={}){
    btn.setAttribute('aria-pressed',String(active));
    if(active&&btn.title)btn.closest('.palette').querySelector('small').textContent=btn.title;
   }
-  preview?.render({...value(),portrait,rotation});
+  movement.hidden=portrait;
+  for(const btn of movement.children)btn.setAttribute('aria-pressed',String(Number(btn.dataset.pace)===speed));
+  preview?.render({...value(),portrait,rotation,speed:portrait?0:speed});
  }
  for(const btn of stage.querySelectorAll('[data-zoom]'))btn.onclick=()=>{portrait=btn.dataset.zoom==='face';render();};
  for(const btn of fields.querySelectorAll('[data-choice]'))btn.onclick=()=>{
@@ -143,7 +173,7 @@ export function createCharacterEditor(form,before,{guest=false}={}){
   shuffle.onclick();
  }
  render();
- import('./character-preview.js?v=lifeart1').then(({createCharacterPreview})=>{
+ import('./character-preview.js?v=glade2').then(({createCharacterPreview})=>{
   if(closed)return;
   preview=createCharacterPreview(canvas);render();
  }).catch(()=>{if(!closed){const note=document.createElement('span');note.textContent='Для просмотра нужен WebGL';stage.append(note);}});

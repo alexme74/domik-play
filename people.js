@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {HAIR_COLORS,SKIN_TONES,EYE_COLORS} from './appearance.js?v=grove1';
-import {addHair} from './avatar-face.js?v=lifeart1';
-import {forestModel,preloadForestModels} from './forest-models.js?v=lifeart1';
+import {addHair} from './avatar-face.js?v=glade2';
+import {forestModel,preloadForestModels} from './forest-models.js?v=glade2';
 
 await preloadForestModels(['woman','man','trout']);
 
@@ -61,7 +61,33 @@ export function createPerson(look,dress){
  const female=look.sex==='female',model=forestModel(female?'woman':'man');
  if(!model)return null;
  const parts=shapes(model),skin=SKIN_TONES[look.skin][1];
- if(parts.size!==26||!parts.has('Torso'))return null;
+ if(!['PantLeg','LongSleeve','Torso','Satchel'].every(name=>parts.has(name)))return null;
+ // Garments are cut in the coordinate space of the shoulder or hip. Blend
+ // the two joints over several rows of fabric on each side of the bend.
+ function panel(name,key,root,pivot,side){
+  const geometry=parts.get(name);
+  if(!geometry.hasAttribute('skinWeight')){
+   const pos=geometry.attributes.position;
+   const indices=new THREE.Uint16BufferAttribute(new Uint16Array(pos.count*4),4);
+   const weights=new THREE.Float32BufferAttribute(new Float32Array(pos.count*4),4);
+   for(let i=0;i<pos.count;i++){
+    const w=smooth(pivot.position.y-pos.getY(i),-.093,.093);
+    indices.setXYZW(i,0,1,0,0);weights.setXYZW(i,1-w,w,0,0);
+   }
+   geometry.setAttribute('skinIndex',indices);
+   geometry.setAttribute('skinWeight',weights);
+  }
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88});
+  const mesh=new THREE.SkinnedMesh(geometry,material);
+  mesh.name=name;mesh.userData={ownedMaterial:true,sharedGeometry:true};
+  mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;
+  root.add(mesh);
+  mesh.scale.x=side;
+  mesh.bind(new THREE.Skeleton([root,pivot],[new THREE.Matrix4(),new THREE.Matrix4().makeTranslation(0,-pivot.position.y,0)]),
+   new THREE.Matrix4().makeScale(side,1,1));
+  dress(mesh,key);
+  return mesh;
+ }
  function garment(name,parent,key,side=1){
   const mesh=attach(parts,name,parent,0xffffff);
   mesh.scale.x=side;
@@ -83,7 +109,7 @@ export function createPerson(look,dress){
   for(const side of [-1,1]){
    const eye=new THREE.Group();body.add(eye);
    eye.name=side===-1?'left-eye':'right-eye';
-   eye.position.set(side*.0569,.7075,female?-.12569:-.12767);
+   eye.position.set(side*.0569,.7075,female?-.12350:-.12516);
    eye.rotation.z=side*angle;
    eye.scale.set(width*side,height,1);
    attach(parts,'Lids',eye,0xffffff,.41);
@@ -106,22 +132,28 @@ export function createPerson(look,dress){
    part.position.set(x,y,0);part.name=prefix+name;return part;
   };
   const bare=(name,parent)=>{const mesh=attach(parts,name,parent,skin);mesh.scale.x=side;return mesh;};
-  const elbow=joint(arm,'elbow',0,-.22);
+  arm.scale.z*=.9;
+  const elbow=joint(arm,'elbow',0,-.263);
   const upper=bare('Upper',arm),lower=bare('Forearm',elbow);
-  bare('Hand',elbow);
+  const hand=bare('Hand',elbow);
+  upper.scale.y=1.195;
   const sleeve=garment('Sleeve',arm,'top',side),bands=garment('Bands',arm,'accent');
-  const cuff=garment('Cuff',elbow,'top'),wrist=garment('Wrist',elbow,'accent');wrist.name=prefix+'cuff';
+  const cuff=panel('LongSleeve','top',arm,elbow,side),wrist=garment('Wrist',elbow,'accent');wrist.name=prefix+'cuff';
   const puffSleeve=garment('Puff',arm,'top',side),ribbon=garment('Ribbon',arm,'accent');
-  arms.push({arm,elbow,sleeve,cuff,wrist,bands,puffSleeve,ribbon,upper,lower,sleeveScaleY:1});
-  const leg=joint(rig,'thigh',side*.1,0),knee=joint(leg,'knee',0,-.23);
-  garment('Thigh',leg,'bottom');
-  const calf=bare('Calf',knee),trouser=garment('Trouser',knee,'bottom');
-  const boot=garment('Boot',knee,'shoes');
-  garment('Shoe',knee,'shoes',side);garment('Sole',knee,null,side);
-  const lace=garment('Laces',knee,null,side);
-  legs.push({leg,knee,trouser,boot,lace,calf});
+  for(const part of [bands,ribbon,puffSleeve])part.scale.y=1.195;
+  arms.push({arm,elbow,hand,sleeve,cuff,wrist,bands,puffSleeve,ribbon,upper,lower,sleeveScaleY:1.195});
+  const leg=joint(rig,'thigh',side*.078,0),knee=joint(leg,'knee',0,-.298);
+  leg.scale.set(female?.802:.856,1,.892);
+  const shorts=garment('Thigh',leg,'bottom',side);shorts.scale.y=.298/.23;
+  const calf=bare('Calf',knee),trouser=panel('PantLeg','bottom',leg,knee,side);
+  calf.scale.y=1.18;
+  const boot=garment('Boot',knee,'shoes',side);boot.position.y=-.038;
+  const ankle=joint(knee,'ankle',0,-.249),shoe=joint(ankle,'foot',0,.211);
+  garment('Shoe',shoe,'shoes',side);garment('Sole',shoe,null,side);
+  const lace=garment('Laces',shoe,null,side);
+  legs.push({leg,knee,ankle,trouser,boot,lace,calf,shorts});
  }
- return {face,limbs,shirt:()=>shirt(parts.get('Torso')),torso(body){
+ return {face,limbs,backpack:parent=>attach(parts,'Satchel',parent,0xffffff),shirt:()=>shirt(parts.get('Torso')),torso(body){
   const hips=garment('Hips',body,'bottom');hips.name='avatar-hips';
   attach(parts,'Neck',body,skin);
  }};
