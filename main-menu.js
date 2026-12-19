@@ -1,3 +1,4 @@
+import {addGarden} from './garden.js?v=fleet1';
 import {wordmark,mapStamp} from './story-art.js';
 
 const ICONS = {
@@ -119,6 +120,7 @@ export function createMainMenu({ parent = document.body, getWorlds, createEditor
  }
  layout.append(intro, savedSection);
  menu.append(layout); parent.append(menu);
+ addGarden(menu);
 
  let busy = false, formMode = 'create', lastRefreshError = null, editor = null;
  let selected=null, enterWorld=null;
@@ -221,7 +223,7 @@ export function createMainMenu({ parent = document.body, getWorlds, createEditor
    const card = element('article', `main-menu-world${index === 0 ? ' main-menu-world-latest' : ''}`); card.dataset.worldId = world.id;
    const badge = element('div', 'main-menu-world-icon');badge.innerHTML=mapStamp;
    const body = element('div', 'main-menu-world-body');
-   const access=world.guestEnabled?'ДОСТУПЕН ГОСТЕВОЙ ВХОД':'ВХОД ПО ПАРОЛЮ';
+   const access=world.guestEnabled?'Открыт для гостей':'По паролю';
    body.append(element('span','main-menu-world-latest-label',access));
    const worldName = element('h3', '', world.name || 'Лесная поляна'); worldName.title = world.name || 'Лесная поляна';
    const details = element('p', 'main-menu-world-details', formatWorldDetails(world));

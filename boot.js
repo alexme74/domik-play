@@ -1,4 +1,4 @@
-import { createMainMenu } from './main-menu.js?v=admin1';
+import { createMainMenu } from './main-menu.js?v=fleet1';
 import {unlockShotAudio} from './arcade-audio.js?v=giants1';
 import { createCharacterEditor } from './character-editor.js?v=glade2';
 import { mirror,listShared, createShared, openShared, sharedSession, visitShared } from './shared-worlds.js?v=giants1';
@@ -60,12 +60,12 @@ const menu=createMainMenu({
 // Browsers remember failed imports by URL until the document is reloaded.
 // Retry just the module, never the creation, authentication or save request.
 async function loadScene(){
- try{return await import('./app.js?v=titan1');}
+ try{return await import('./app.js?v=fleet1');}
  catch(error){
   if(!(error instanceof TypeError))throw error;
   menu.setBusy(true,'Повторяем загрузку игры…');
   await new Promise(done=>setTimeout(done,600));
-  try{return await import('./app.js?v=titan1&retry='+Date.now());}
+  try{return await import('./app.js?v=fleet1&retry='+Date.now());}
   catch{throw new Error('Не удалось загрузить 3D-сцену. Обнови страницу и попробуй снова.');}
  }
 }

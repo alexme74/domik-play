@@ -1,8 +1,10 @@
-import {mountCockpit} from './cockpit.js?v=giants1';
+import {mountVehicleModel} from './vehicle-models.js?v=fleet1';
+import {mountCockpit} from './cockpit.js?v=fleet1';
 import {PAINTS,vehicle,carFields,cushionHeight,chassisY} from './buggy.js?v=giants1';
 
 // Front is local +Z. Keep the sides open so both occupants are visible.
 export function buildBuggy(g,item,{THREE,box,blob,cylinder,mat}){
+ if(mountVehicleModel(g,item)){poseBuggy(g,vehicle(item),0);return g;}
  const wood=item.type==='woodbuggy',neo=item.type==='neobuggy';
  const paint=PAINTS[carFields(item).paint][1],frame=wood?'#824827':neo?'#354369':'#445768';
  const edge=wood?'#edbc79':neo?'#e7fcff':'#c4ced1',leather=wood?'#a65832':'#24394d';

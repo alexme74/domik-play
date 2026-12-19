@@ -1,10 +1,10 @@
 import {attachAnimal} from './animal-rigs.js?v=paws1';
 import {buildRack} from './arsenal.js?v=giants1';
 import {isBike,isPlane} from './buggy.js?v=giants1';
-import {motorModel} from './motors.js?v=giants1';
+import {motorModel} from './motors.js?v=fleet1';
 import {buildField} from './airfield.js?v=giants1';
 import {isBuggy} from './buggy.js?v=giants1';
-import {buildBuggy} from './buggy-visual.js?v=giants1';
+import {buildBuggy} from './buggy-visual.js?v=fleet1';
 import { FURNITURE_BY_TYPE } from './catalog.js?v=raid1';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js?v=tv1';

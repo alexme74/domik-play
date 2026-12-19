@@ -1,8 +1,10 @@
-import {mountCockpit} from './cockpit.js?v=giants1';
+import {mountVehicleModel} from './vehicle-models.js?v=fleet1';
+import {mountCockpit} from './cockpit.js?v=fleet1';
 import {isPlane,carFields,PAINTS,vehicle,cushionHeight} from './buggy.js?v=giants1';
-import {poseBuggy} from './buggy-visual.js?v=giants1';
+import {poseBuggy} from './buggy-visual.js?v=fleet1';
 
 export function motorModel(g,item,{THREE,box,cylinder,blob,mat}){
+ if(mountVehicleModel(g,item)){poseBuggy(g,vehicle(item),0);return g;}
  const color=PAINTS[carFields(item).paint][1],ink='#1f2f3d',iron='#506476',chrome='#c9dce3',cream='#ffefd0';
  const sport=item.type==='sportbike',trail=item.type==='trailbike',plane=isPlane(item.type);
  const B=(x,y,z,w,h,d,c,opt)=>box(g,x,y,z,w,h,d,c,opt);
