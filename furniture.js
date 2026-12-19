@@ -1,3 +1,4 @@
+import {attachAnimal} from './animal-rigs.js?v=lifeart1';
 import {buildRack} from './arsenal.js?v=giants1';
 import {isBike,isPlane} from './buggy.js?v=giants1';
 import {motorModel} from './motors.js?v=giants1';
@@ -451,6 +452,8 @@ export function addFurnitureVisual(item, ctx) {
       frontDisk(-.05,.19,.229,.026,metal);frontDisk(.05,.19,.229,.026,metal);break;
     case 'cat':
     case 'dog':{
+      const pet=attachAnimal(g,item.type);
+      if(pet){g.userData.petParts=pet;break;}
       const cat=item.type==='cat',fur=cat?'#df8c4d':'#d99c58',darkFur=cat?'#ae5635':'#884429',pale='#fff0d4';
       // A single smooth sphere is reused by all of this animal's soft volumes.
       // The fur colours follow the anatomy instead of adding faceted polygons.

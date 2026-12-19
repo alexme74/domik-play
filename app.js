@@ -18,27 +18,27 @@ import {prepareGround,buildGround} from './circuit.js?v=giants1';
 import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=giants1';
 import {createDriving} from './driving.js?v=giants1';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=raid1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=giants1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=lifeart1';
 import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
 import { createForest } from './forest.js?v=giants1';
-import { createAvatar } from './avatar.js?v=giants1';
+import { createAvatar } from './avatar.js?v=lifeart1';
 import { createHomeLife } from './home-life.js?v=raid1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
 import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
 import { createDaylight } from './daylight.js?v=look1';
 import { createPlacementPreview } from './placement-preview.js?v=giants1';
-import { createPets } from './pets.js?v=room2';
+import { createPets } from './pets.js?v=lifeart1';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=ray1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=giants1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=lifeart1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
-import { createWildlife } from './wildlife.js?v=giants1';
+import { createWildlife } from './wildlife.js?v=lifeart1';
 import { createFishing } from './fishing.js';
 import { getFishingSpot, isInPond, POND } from './pond.js';
 
@@ -125,7 +125,7 @@ const sphere = new THREE.IcosahedronGeometry(1,1);
 function box(parent,x,y,z,w,h,d,color,extra={}) {const mesh=new THREE.Mesh(cube,mat(color,extra));mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
 function blob(parent,x,y,z,s,color,scale=[1,1,1]){const mesh=new THREE.Mesh(sphere,mat(color));mesh.position.set(x,y,z);mesh.scale.set(s*scale[0],s*scale[1],s*scale[2]);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
 function cylinder(parent,x,y,z,r1,r2,h,color,n=8){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,n),mat(color));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
-function clearGroup(group){while(group.children.length){const obj=group.children.pop();obj.parent=null;obj.traverse(child=>{if(child.geometry&&child.geometry!==cube&&child.geometry!==sphere&&!child.userData.sharedGeometry)child.geometry.dispose();if(child.userData?.ownedTexture)child.material.map?.dispose();if(child.userData?.ownedMaterial)child.material.dispose();});}}
+function clearGroup(group){while(group.children.length){const obj=group.children.pop();obj.parent=null;obj.traverse(child=>{if(child.isSkinnedMesh)child.skeleton.dispose();if(child.geometry&&child.geometry!==cube&&child.geometry!==sphere&&!child.userData.sharedGeometry)child.geometry.dispose();if(child.userData?.ownedTexture)child.material.map?.dispose();if(child.userData?.ownedMaterial)child.material.dispose();});}}
 
 const forest=createForest({scene,box,blob,cylinder,mat,min:WORLD_MIN,max:WORLD_MAX});
 const wildlife=createWildlife({THREE,scene,canTraverse:forest.canTraverse});

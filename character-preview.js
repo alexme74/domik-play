@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import { createAvatar } from './avatar.js?v=giants1';
+import { createAvatar } from './avatar.js?v=lifeart1';
 
 // Render only on interaction or resize. The preview and the world use the same rig.
 export function createCharacterPreview(canvas) {
@@ -20,7 +20,7 @@ export function createCharacterPreview(canvas) {
     const materials=new Set(), geometry=new Set();
     model.group.traverse(node=>{
       if (!node.isMesh) return;
-      materials.add(node.material); geometry.add(node.geometry);
+      materials.add(node.material); if(!node.userData.sharedGeometry)geometry.add(node.geometry);
     });
     for(const material of materials){material.map?.dispose();material.dispose();}
     for(const shape of geometry) shape.dispose();

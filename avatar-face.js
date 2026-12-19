@@ -112,13 +112,14 @@ export function addAvatarFace(body,S,look){
  }};
 }
 
-function addHair(body,S,style,color,rx,ry,silver){
+export function addHair(body,S,style,color,rx,ry,silver){
  const base=new THREE.Group(),crown=new THREE.Group(),lengths=new THREE.Group();
  base.name='hair-'+style;crown.name='hair-crown';lengths.name='hair-lengths';
  body.add(base,crown,lengths);
  if(style==='bald')return ()=>{};
  const close=style==='buzz',thick=close?.005:.016;
- const cap=new THREE.SphereGeometry(1,64,24),pos=cap.attributes.position,colors=[];
+ // Both triangles of the last row are needed along the open hairline.
+ const cap=new THREE.PlaneGeometry(1,1,64,24),pos=cap.attributes.position,colors=[];
  const root=new THREE.Color(color),grey=new THREE.Color('#f0ece7');
  for(let i=0;i<pos.count;i++){
   const a=(i%65)/64*Math.PI*2,front=Math.max(0,-Math.sin(a));

@@ -1,3 +1,4 @@
+import {attachAnimal} from './animal-rigs.js?v=lifeart1';
 import {strokeBundle} from './strands.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -10,6 +11,8 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
   group.name=`wild-${type}`;group.userData.wildlifeType=type;group.add(rig);rig.name='wildlife-rig';
   parent?.add(group);
   const shade=Math.abs(Math.floor(finite(variation)))%3;
+  const actor=attachAnimal(rig,type,shade);
+  if(actor){group.userData.wildlifeParts={rig,...actor};return group;}
   const fur=(rabbit?['#b59a80','#cebaa7','#9e938b']:['#cf6833','#ae502c','#e0883f'])[shade];
   const pale=rabbit?'#fff2d8':'#ffe1b0',dark=rabbit?'#654b46':'#763522',pink='#d68983';
   const materials=new Map(),sphere=new THREE.SphereGeometry(1,20,14),small=new THREE.SphereGeometry(1,10,7);
@@ -111,6 +114,7 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
 export function updateWildlifeVisual(group,{time=0,speed=0,alert=0}={}){
   const parts=group.userData.wildlifeParts;if(!parts)return;
   const rabbit=group.userData.wildlifeType==='rabbit',t=finite(time),pace=clamp(finite(speed)/1.7,0,1),attention=alert===true?1:clamp(finite(alert),0,1);
+  if(parts.animateWild){parts.animateWild(t,pace,attention);return;}
   const {rig,body,head,legs,tail,ears}=parts;
   parts.nose.position.y=-.023+Math.sin(t*16)*(rabbit?.0035:.002)*(1-pace);
   for(const part of [rig,body,head,...legs,tail,...ears]){
@@ -136,7 +140,7 @@ export function updateWildlifeVisual(group,{time=0,speed=0,alert=0}={}){
 /** Geometry and material instances are shared within one animal, so dispose once. */
 export function disposeWildlifeVisual(group){
   const geometries=new Set(),materials=new Set();
-  group.traverse(part=>{if(part.geometry)geometries.add(part.geometry);if(part.material)for(const mat of Array.isArray(part.material)?part.material:[part.material])materials.add(mat);});
+  group.traverse(part=>{if(part.isSkinnedMesh)part.skeleton.dispose();if(part.geometry&&!part.userData.sharedGeometry)geometries.add(part.geometry);if(part.material)for(const mat of Array.isArray(part.material)?part.material:[part.material])materials.add(mat);});
   for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
   group.removeFromParent();
 }

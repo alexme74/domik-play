@@ -305,13 +305,8 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     }
     pet.group.rotation.z = 0;
   }
-  function animate(pet, dt, walking) {
-    const group = pet.group, parts = group.userData.petParts || {};
+  function animateSimplePet(pet,parts,group,ground,walking){
     resetParts(pet);
-    const ground = hasFloor(pet.x, pet.z) ? .13 : 0;
-    group.position.set(pet.x, ground + (walking ? Math.abs(Math.sin(clock * 9)) * .018 : 0), pet.z);
-    const delta = Math.atan2(Math.sin(pet.yaw - group.rotation.y), Math.cos(pet.yaw - group.rotation.y));
-    group.rotation.y += delta * Math.min(1, dt * 10);
     for (const [index, leg] of (parts.legs || []).entries()) {
       const phase=pet.type==='dog'?(index===0||index===3?0:Math.PI):index*Math.PI/2;
       if (walking) leg.rotation.x += Math.sin(clock * 9 + phase) * .32;
@@ -341,6 +336,15 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       if (pet.action === 'pet') parts.head.rotation.z += Math.sin(clock * 3) * .18;
     }
     if (pet.action === 'sleep') { group.rotation.z = .65; group.position.y = ground - .02; }
+  }
+  function animate(pet, dt, walking) {
+    const group = pet.group, parts = group.userData.petParts || {};
+    const ground = hasFloor(pet.x, pet.z) ? .13 : 0;
+    group.position.set(pet.x, ground + (walking ? Math.abs(Math.sin(clock * 9)) * .018 : 0), pet.z);
+    const delta = Math.atan2(Math.sin(pet.yaw - group.rotation.y), Math.cos(pet.yaw - group.rotation.y));
+    group.rotation.y += delta * Math.min(1, dt * 10);
+    if(parts.animatePet)parts.animatePet(clock,walking,pet.action,pet.voiceTimer>0);
+    else animateSimplePet(pet,parts,group,ground,walking);
     if (pet.action === 'play') group.position.y += Math.abs(Math.sin(clock * 5)) * .15;
     if (pet.action === 'climb' && pet.perch) {
       const progress = clamp(1 - pet.wait / 5, 0, 1);
@@ -348,7 +352,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       const smooth = height * height * (3 - 2 * height);
       group.position.set(pet.x + (pet.perch.x - pet.x) * smooth, .13 + 1.355 * smooth, pet.z + (pet.perch.z - pet.z) * smooth);
     }
-    if (pet.action === 'toilet' || pet.action === 'poop') group.position.y -= .035;
+    if (!parts.animatePet&&(pet.action === 'toilet' || pet.action === 'poop')) group.position.y -= .035;
     if (pet.action === 'scratch') group.rotation.x = -.2; else group.rotation.x = 0;
     pet.voiceTimer = Math.max(0, pet.voiceTimer - dt);
   }
@@ -399,7 +403,9 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       }
       releaseLeash();
       for (const pet of animals.values()) {
-        resetParts(pet); pet.group.position.set(pet.anchor.x, .13, pet.anchor.z);
+        const {animatePet}=pet.group.userData.petParts||{};
+        if(animatePet)animatePet(0,false,null,false);else resetParts(pet);
+        pet.group.position.set(pet.anchor.x, .13, pet.anchor.z);
         pet.group.rotation.set(0, pet.anchor.rotation, 0);
       }
       if (wasPlaying) persist();
