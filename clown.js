@@ -1,18 +1,8 @@
-// Load the circus asset and its decoders only on a clown raid. Keep the
-// glTF resources per world and independent skeletons for live and fallen actors.
-export async function prepareClown(){
- const [{GLTFLoader},{MeshoptDecoder},{clone}]=await Promise.all([
-  import('./vendor/gltf-loader.js'),import('./vendor/meshopt-decoder.js'),import('./vendor/skeleton-utils.js')
- ]);
- const url=new URL('./clown-boom.glb?v=boom1',import.meta.url);
- const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url.href);
- let skin;
- scene.traverse(node=>{if(node.isSkinnedMesh)skin=node;});
- if(!skin?.material.map||!skin.skeleton.getBoneByName('HandL'))throw new Error('Incomplete clown asset');
- return {instantiate:()=>clone(scene),dispose(){
-  skin.geometry.dispose();skin.material.map.dispose();skin.material.map.source.data?.close?.();
-  skin.material.dispose();skin.skeleton.dispose();
- }};
+import {loadRig} from './raid-model.js?v=knight1';
+
+export function prepareClown(){
+ return loadRig(new URL('./clown-boom.glb?v=boom1',import.meta.url),
+  ([skin])=>skin.material.map&&skin.skeleton.getBoneByName('HandL'));
 }
 
 // The imported bind pose faces +Z. Convert rotations in the character frame

@@ -3,7 +3,7 @@ import {trace,trail,reach,roomLimit} from './arcade-path.js?v=ray1';
 import {createTreasures} from './treasures.js?v=giants1';
 import {advance,pack,equipment,playerTarget,canFireFrom,hit} from './arcade-rules.js?v=giants1';
 import {raidStep,rewardRaid,rackId} from './raid-rules.js?v=giants1';
-import {createRaid} from './raid.js?v=boom1';
+import {createRaid} from './raid.js?v=knight1';
 import {impact} from './crash.js?v=tv1';
 import {createShotAudio} from './arcade-audio.js?v=giants1';
 

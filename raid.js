@@ -1,4 +1,5 @@
-import {prepareClown,createClown} from './clown.js?v=boom1';
+import {prepareKnight,createKnight} from './knight.js?v=knight1';
+import {prepareClown,createClown} from './clown.js?v=knight1';
 import {raidField,falls,restTime,clearance} from './raid-field.js?v=giants1';
 import {bosses,raidLayout,rackSlots,rackId} from './raid-rules.js?v=giants1';
 import {giant} from './giants.js?v=giants1';
@@ -68,25 +69,31 @@ export function createRaid(ctx){
  const [title,health]=hud.firstChild.children,bar=hud.querySelector('meter'),hint=hud.querySelector('small');
  let model,shown,view,prior,layout,lastMap,stock={},seenReward,finish,elapsed=0,zoneKey,localDims=0,serverDims=0;
  const fallen=new Map();
- // Preload only for the clown's day. A slow or missing GLB must never
- // leave players fighting an invisible boss, or change its world-space pose.
- let clownAsset,loading,closed=false;
- function loadClown(){
-  if(loading||clownAsset)return;
-  loading=prepareClown().then(asset=>{
-   if(closed)asset.dispose();else clownAsset=asset;
-  }).catch(error=>console.warn('Clown fallback:',error.message));
+ // Preload just the approaching boss. A delayed asset can replace its
+ // procedural stand-in in place, including during a fall.
+ const models=new Map([
+  [0,{prepare:prepareClown,create:createClown}],
+  [3,{prepare:prepareKnight,create:createKnight}]
+ ]);
+ let closed=false;
+ function preload(kind){
+  const entry=models.get(kind);
+  if(!entry||entry.loading)return;
+  entry.loading=entry.prepare().then(asset=>{
+   if(closed)asset.dispose();else entry.asset=asset;
+  }).catch(error=>console.warn('Boss fallback:',error.message));
  }
  function actorFor(kind){
-  if(kind!==0)return giant(kind,ctx);
-  loadClown();
+  const entry=models.get(kind);
+  if(!entry)return giant(kind,ctx);
+  preload(kind);
   const group=new THREE.Group();group.name='forest-giant';
   let rig,usingAsset=false;
   function current(){
-   if(!rig||(!usingAsset&&clownAsset)){
+   if(!rig||(!usingAsset&&entry.asset)){
     if(rig)clearGroup(group);
-    usingAsset=!!clownAsset;
-    rig=usingAsset?createClown(clownAsset,ctx):giant(0,ctx);
+    usingAsset=!!entry.asset;
+    rig=usingAsset?entry.create(entry.asset,ctx):giant(kind,ctx);
     group.add(rig.root);
    }
    return rig;
@@ -138,7 +145,7 @@ export function createRaid(ctx){
  }
  function receive(game,bag){
   view=game.raid;sampledAt=ctx.clock();stock=game.stock||{};showStock();
-  if(view?.nextKind===0&&view.until<1.6)loadClown();
+  if(view&&view.until<1.6)preload(view.nextKind);
   if(online()&&Number.isSafeInteger(bag.dims)){
    serverDims=bag.dims;try{localStorage.setItem(key+':room',serverDims);}catch{}
   }
@@ -264,7 +271,8 @@ export function createRaid(ctx){
   model.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
   const event=b.warning||(b.impact&&t-b.impact.at<.72?b.impact:null);
   const since=event?t-event.at:0;
-  model.animate(performance.now()/1000,moving,b.warning?Math.max(0,1+since*.65):0,b.hit===undefined?0:Math.max(0,1-(t-b.hit)*4));
+  model.animate(performance.now()/1000,moving,b.warning?Math.max(0,1+since*.65):0,b.hit===undefined?0:Math.max(0,1-(t-b.hit)*4),
+   event&&!b.warning?Math.max(0,since):null);
   if(b.warning&&voiceKey!==b.id+':'+b.warning.at){
    voiceKey=b.id+':'+b.warning.at;ctx.audio.giant(b.kind,false,b.x,b.z);
   }
@@ -315,5 +323,11 @@ export function createRaid(ctx){
  }
  return {packet,receive,update,supplyOptions,showStock,balance,clearBoss,
   candidate(){return model&&view?.boss?.hp?{id:view.boss.id,group:model.root,radius:6,lift:2.5,health:view.boss.hp}:null;},
-  dispose(){closed=true;clearModel();for(const actor of fallen.values())actor.dispose?.();fallen.clear();clownAsset?.dispose();clownAsset=null;clearGroup(root);scene.remove(root);hud.remove();}};
+  dispose(){
+   closed=true;clearModel();
+   for(const actor of fallen.values())actor.dispose?.();
+   fallen.clear();
+   for(const entry of models.values())entry.asset?.dispose();
+   clearGroup(root);scene.remove(root);hud.remove();
+  }};
 }

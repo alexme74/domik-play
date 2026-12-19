@@ -1,4 +1,4 @@
-import {createAdventure} from './adventure.js?v=boom1';
+import {createAdventure} from './adventure.js?v=knight1';
 import {createMouseLook} from './mouse-look.js?v=look1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
 import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=raid1';
