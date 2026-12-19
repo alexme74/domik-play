@@ -1,4 +1,4 @@
-import {attachAnimal} from './animal-rigs.js?v=glade2';
+import {attachAnimal} from './animal-rigs.js?v=paws1';
 import {buildRack} from './arsenal.js?v=giants1';
 import {isBike,isPlane} from './buggy.js?v=giants1';
 import {motorModel} from './motors.js?v=giants1';

@@ -1,4 +1,4 @@
-import {attachAnimal} from './animal-rigs.js?v=glade2';
+import {attachAnimal} from './animal-rigs.js?v=paws1';
 import {strokeBundle} from './strands.js?v=glade2';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -111,17 +111,23 @@ export function addWildlifeVisual(type,{THREE,parent,variation=0}){
 }
 
 /** speed is metres/second; alert is a boolean or a value from zero to one. */
-export function updateWildlifeVisual(group,{time=0,speed=0,alert=0}={}){
+export function updateWildlifeVisual(group,{time=0,speed=0,alert=0,phase,dt}={}){
   const parts=group.userData.wildlifeParts;if(!parts)return;
-  const rabbit=group.userData.wildlifeType==='rabbit',t=finite(time),pace=clamp(finite(speed)/1.7,0,1),attention=alert===true?1:clamp(finite(alert),0,1);
-  if(parts.animateWild){parts.animateWild(t,pace,attention);return;}
+  const rabbit=group.userData.wildlifeType==='rabbit',t=finite(time),attention=alert===true?1:clamp(finite(alert),0,1);
+  const active=finite(speed)>0?1:0;
+  const blend=dt===undefined?1:1-Math.exp(-Math.max(0,finite(dt))*(active?26:11));
+  const pace=parts.activity=(parts.activity||0)*(1-blend)+active*blend;
+  // A standalone preview starts at push-off. The world supplies the
+  // continuous phase from navigation, including its preparation time.
+  const cycle=finite(phase,.23+t*(rabbit?2.4:3.1));
+  if(parts.animateWild){parts.animateWild(t,finite(speed),attention,cycle,pace);return;}
   const {rig,body,head,legs,tail,ears}=parts;
   parts.nose.position.y=-.023+Math.sin(t*16)*(rabbit?.0035:.002)*(1-pace);
   for(const part of [rig,body,head,...legs,tail,...ears]){
     part.position.copy(part.userData.basePosition);part.rotation.copy(part.userData.baseRotation);part.scale.copy(part.userData.baseScale);
   }
-  const gait=t*(rabbit?9:12),lift=Math.max(0,Math.sin(gait));
-  rig.position.y+=lift*pace*(rabbit?.135:.065);
+  const gait=cycle*2*Math.PI,u=clamp((cycle%1-.23)/.54,0,1),lift=4*u*(1-u);
+  rig.position.y+=lift*pace*(rabbit?.175:.115);
   rig.rotation.x+=Math.cos(gait)*pace*(rabbit?.12:.07);
   body.scale.y*=1+Math.sin(t*2.4)*.012*(1-pace);
   head.rotation.x-=attention*.11;

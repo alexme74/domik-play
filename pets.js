@@ -125,7 +125,16 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     if (!destination) return null;
     const path = [];
     for (let cursor = destination; cursor; cursor = visited.get(nodeKey(cursor.ix, cursor.iz))) path.push({x: cursor.x, z: cursor.z});
-    return path.reverse();
+    // Skip grid corners only when the whole diagonal is clear.
+    path.reverse();
+    const route = [];
+    let from = pet;
+    for (let end = 0; end < path.length;) {
+      let next = end;
+      while (next + 1 < path.length && freeSegment(from, path[next + 1], outdoors)) next++;
+      from = path[next]; route.push(from); end = next + 1;
+    }
+    return route;
   }
   function routeTo(pet, item, purpose) {
     const target = {x: item.x + .5, z: item.z + .5};
@@ -140,7 +149,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     };
     const path = findPath(pet, target, .88, reachable);
     if (!path) return false;
-    pet.path = path; pet.goal = {purpose, item, target}; pet.wait = 0;
+    pet.path = path; pet.goal = {purpose, item, target, run:purpose==='play'||(purpose==='eat'&&distance(pet,target)>2)}; pet.wait = 0;
     return true;
   }
   function seek(pet, type, purpose, ready = false) {
@@ -155,7 +164,11 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       const target = {x: floor.x + .5, z: floor.z + .5};
       if (distance(pet, target) < .7 && purpose === 'walk') continue;
       const path = findPath(pet, target);
-      if (path) { pet.path = path; pet.goal = {purpose, target}; return true; }
+      if (path) {
+        pet.path = path;
+        pet.goal = {purpose, target, run:purpose==='walk' && distance(pet,target)>1.8 && pet.trips%2===1};
+        return true;
+      }
     }
     // A dog released during a walk stays where it is, rather than teleporting home.
     if (pet.outdoors) for (let attempt = 0; attempt < 8; attempt++) {
@@ -163,7 +176,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       const target = {x: pet.x + Math.sin(angle) * radius, z: pet.z + Math.cos(angle) * radius};
       if (!walkable(target.x, target.z, true)) continue;
       const path = findPath(pet, target);
-      if (path) { pet.path = path; pet.goal = {purpose, target}; return true; }
+      if (path) { pet.path = path; pet.goal = {purpose, target, run:purpose==='walk'&&pet.trips%2===1}; return true; }
     }
     return false;
   }
@@ -279,7 +292,14 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
         pet.perch = {x: item.x + .5 - .14 * Math.cos(angle) - .17 * Math.sin(angle), z: item.z + .5 + .14 * Math.sin(angle) - .17 * Math.cos(angle)};
       }
     }
-    else { pet.action = 'idle'; pet.wait = 1 + Math.random() * 3; }
+    else rest(pet);
+  }
+  function rest(pet) {
+    // Idle and sleep are already replicated by the room, including time to wake.
+    pet.trips++;
+    const nap = pet.trips%3===0 && pet.toilet<.84 && pet.hunger>.45 && pet.thirst>.32;
+    pet.action = nap?'sleep':'idle';
+    pet.wait = nap?5+Math.random()*2:1.8+Math.random()*2;
   }
   function decide(pet) {
     if (pet.toilet > .88 && seek(pet, 'litterbox', 'toilet', true)) return;
@@ -294,7 +314,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     if (choice < .26 && seek(pet, 'pettoy', 'play')) return;
     if (pet.type === 'cat' && choice < .39 && seek(pet, 'scratchingpost', 'scratch')) return;
     if (pet.type === 'cat' && choice < .52 && seek(pet, 'catwalk', 'climb')) return;
-    if (!wander(pet)) pet.wait = 2;
+    if (!wander(pet)) rest(pet);
   }
   function resetParts(pet) {
     const parts = pet.group.userData.petParts || {};
@@ -309,7 +329,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
     resetParts(pet);
     for (const [index, leg] of (parts.legs || []).entries()) {
       const phase=pet.type==='dog'?(index===0||index===3?0:Math.PI):index*Math.PI/2;
-      if (walking) leg.rotation.x += Math.sin(clock * 9 + phase) * .32;
+      if (walking) leg.rotation.x += Math.sin(pet.stepAngle + phase) * (pet.pace>1?.52:.32);
       if (pet.action === 'scratch' && (leg.userData.frontLeg??(index===1||index===3))) leg.rotation.x -= .65 + Math.sin(clock * 13 + index * Math.PI) * .35;
     }
     if (parts.tail) parts.tail.rotation.y += Math.sin(clock * (pet.type === 'dog' ? 9 : 2.5)) * (pet.type === 'dog' ? .45 : .16);
@@ -340,12 +360,18 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
   function animate(pet, dt, walking) {
     const group = pet.group, parts = group.userData.petParts || {};
     const ground = hasFloor(pet.x, pet.z) ? .13 : 0;
-    group.position.set(pet.x, ground + (walking ? Math.abs(Math.sin(clock * 9)) * .018 : 0), pet.z);
+    const travel = walking ? Math.hypot(pet.x-group.position.x,pet.z-group.position.z) : 0;
+    group.position.set(pet.x, ground + (walking && !parts.animatePet ? Math.abs(Math.sin(clock * 9)) * .018 : 0), pet.z);
     const delta = Math.atan2(Math.sin(pet.yaw - group.rotation.y), Math.cos(pet.yaw - group.rotation.y));
-    group.rotation.y += delta * Math.min(1, dt * 10);
-    if(parts.animatePet)parts.animatePet(clock,walking,pet.action,pet.voiceTimer>0);
-    else animateSimplePet(pet,parts,group,ground,walking);
-    if (pet.action === 'play') group.position.y += Math.abs(Math.sin(clock * 5)) * .15;
+    group.rotation.y += delta * (1-Math.exp(-dt*12));
+    if(parts.animatePet)parts.animatePet(clock,walking,pet.action,pet.voiceTimer>0,{
+      dt, distance:travel>dt*7+.08?0:travel, turn:delta, wait:pet.wait, remote:pet.streaming
+    });
+    else {
+      pet.stepAngle=((pet.stepAngle||0)+travel*(pet.pace>1?7.5:14))%(2*Math.PI);
+      animateSimplePet(pet,parts,group,ground,walking);
+    }
+    if (!parts.animatePet && pet.action === 'play') group.position.y += Math.abs(Math.sin(clock * 5)) * .15;
     if (pet.action === 'climb' && pet.perch) {
       const progress = clamp(1 - pet.wait / 5, 0, 1);
       const height = Math.min(1, progress * 4, (1 - progress) * 4);
@@ -372,7 +398,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
         pet = {id, type: item.type, x: finite(old.x, item.x + .5), z: finite(old.z, item.z + .5),
           hunger: clamp(finite(old.hunger, .8), 0, 1), thirst: clamp(finite(old.thirst, .85), 0, 1),
           toilet: clamp(finite(old.toilet, .38), 0, 1.1), yaw: (item.rotation || 0) * Math.PI / 180,
-          action: 'idle', wait: .5 + Math.random(), path: [], goal: null, lastVoice: -30, lastRequest: -30, voiceTimer: 0};
+          action: 'idle', trips:0, pace:0, wait: .5 + Math.random(), path: [], goal: null, lastVoice: -30, lastRequest: -30, voiceTimer: 0};
         animals.set(id, pet);
       }
       pet.group = group; pet.anchor = {x: item.x + .5, z: item.z + .5, rotation: (item.rotation || 0) * Math.PI / 180};
@@ -439,7 +465,7 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
         pet.x+=(x-pet.x)*k;pet.z+=(z-pet.z)*k;pet.yaw=yaw;
         pet.outdoors=pet.type==='dog'&&!hasFloor(x,z);
         Object.assign(pet,{action,hunger,thirst,toilet,wait});
-        animate(pet,dt,d>.035&&['leash','walk'].includes(action));
+        animate(pet,dt,d>.003&&['leash','walk'].includes(action));
         if(action==='climb')pet.group.position.y=height;
         continue;
       }
@@ -456,16 +482,30 @@ export function createPets({THREE, scene, blob, canWalk, canTraverse = () => tru
       if (pet.id === leashId && context.player) {
         walking = followLead(pet, context.player, dt);
       } else if (pet.path.length) {
-        const target = pet.path[0], d = distance(pet, target);
-        if (d < .035) { pet.path.shift(); if (!pet.path.length) arrive(pet); }
-        else {
-          const step = Math.min(d, dt * (pet.type === 'dog' ? .78 : .66));
-          const next = {x: pet.x + (target.x - pet.x) / d * step, z: pet.z + (target.z - pet.z) / d * step};
-          if (freeSegment(pet, next, !!pet.outdoors)) {
-            pet.yaw = Math.atan2(target.x - pet.x, target.z - pet.z); pet.x = next.x; pet.z = next.z; walking = true; pet.action = 'walk';
-          } else { pet.path = []; pet.goal = null; pet.wait = .5; }
+        const dog = pet.type==='dog';
+        const pace = pet.goal?.run ? (dog?2.55:2.19) : (dog?.78:.66);
+        const left = distance(pet,pet.path[pet.path.length-1]);
+        // Brake before the endpoint and slow down for tight corners.
+        const first = pet.path[0], angle = Math.atan2(first.x-pet.x,first.z-pet.z);
+        const turn = Math.max(.24,Math.cos(angle-pet.group.rotation.y));
+        const desired = Math.min(pace*turn,Math.sqrt(8*left+.01));
+        pet.pace += clamp(desired-pet.pace,-dt*6,dt*4.8);
+        let budget = dt*pet.pace;
+        while (pet.path.length && budget>0) {
+          const target = pet.path[0], d = distance(pet,target), step = Math.min(d,budget);
+          if(d<.001){pet.path.shift();continue;}
+          const next = {x:pet.x+(target.x-pet.x)*step/d,z:pet.z+(target.z-pet.z)*step/d};
+          if(!freeSegment(pet,next,!!pet.outdoors)){
+            pet.path=[];pet.goal=null;pet.wait=.5;pet.action='idle';break;
+          }
+          pet.yaw=Math.atan2(target.x-pet.x,target.z-pet.z);
+          pet.x=next.x;pet.z=next.z;walking=true;pet.action='walk';
+          budget-=step;
+          if(step===d)pet.path.shift();
         }
+        if(!pet.path.length){pet.pace=0;arrive(pet);}
       } else {
+        pet.pace = 0;
         pet.wait -= dt;
         if (pet.wait <= 0) { pet.action = 'idle'; decide(pet); }
       }

@@ -3,6 +3,9 @@ import { getWorldTiles, tileOrigin, TILE_SIZE, tileAt } from './map-expansion.js
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const key=tile=>`${tile.cx},${tile.cz}`;
+// Move fastest while airborne. Each complete bound advances exactly one
+// stride, regardless of how many render frames cross takeoff or landing.
+const travel=p=>p-.69*Math.sin(2*Math.PI*p)/(2*Math.PI);
 
 /** Ambient animals are visitors, not placed objects or saved pets. */
 export function createWildlifeSimulation({canTraverse=()=>true,random=Math.random}={}){
@@ -31,7 +34,7 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
    const tileKey=key(tile),base=tile.cx===0&&tile.cz===0,count=base?8:4;
    for(let n=animals.filter(a=>key(tileAt(a.x,a.z))===tileKey).length;n<count;n++){
     const p=pointIn(tile,base&&n<4?{x:9,z:9}:null);if(!p)break;
-    animals.push({id:`wild-${serial++}`,type:n%2?'squirrel':'rabbit',...p,heading:rand()*Math.PI*2,phase:rand()*10,wait:rand()*2,target:null,speed:0,alert:false});
+    animals.push({id:`wild-${serial++}`,type:n%2?'squirrel':'rabbit',...p,heading:rand()*Math.PI*2,phase:Math.floor(rand()*10),wait:rand()*2,target:null,speed:0,alert:false});
    }
   }
  }
@@ -43,7 +46,7 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
   for(const a of animals){
    const nearest=others.reduce((near,p)=>!p.building&&distance(a,p)<distance(a,near)?p:near,player);
    const d=distance(a,nearest);a.alert=d<4;
-   if(a.alert&&(a.wait<=0||!a.target||distance(a,a.target)<.25)){
+   if(a.alert&&!a.bound&&(a.wait<=0||!a.target||distance(a,a.target)<.25)){
     const away=Math.atan2(a.x-nearest.x,a.z-nearest.z)+(rand()-.5)*.9;
     a.target=null;
     for(const offset of [0,.6,-.6,1.2,-1.2,Math.PI]){
@@ -58,12 +61,29 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
     if(freeLine(a,p))a.target=p;else a.wait=.4+rand();
    }
    a.speed=0;
-   if(a.target){
-    const gap=distance(a,a.target),speed=a.alert?(a.type==='rabbit'?2.9:2.6):(a.type==='rabbit'?.9:1.25),amount=Math.min(gap,speed*step);
-    if(gap<.1){a.target=null;a.wait=1+rand()*3;continue;}
+   let budget=step;
+   while(a.target&&budget>1e-7){
+    const gap=distance(a,a.target);
+    if(gap<1e-7){a.target=null;a.bound=null;a.wait=1+rand()*3;break;}
+    if(!a.bound){
+     const rabbit=a.type==='rabbit',speed=a.alert?(rabbit?2.9:2.6):(rabbit?.9:1.25);
+     const period=a.alert?(rabbit?.438:.345):(rabbit?.594:.409);
+     const length=gap/Math.max(1,Math.round(gap/(speed*period)));
+     a.bound={length,duration:Math.max(period*.82,length/speed),p:0};
+     a.phase=Math.round(a.phase);
+    }
+    const b=a.bound,dt=Math.min(budget,b.duration*(1-b.p)),p=Math.min(1,b.p+dt/b.duration);
+    budget-=dt;
+    const amount=Math.min(gap,b.length*(travel(p)-travel(b.p)));
     const next={x:a.x+(a.target.x-a.x)*amount/gap,z:a.z+(a.target.z-a.z)*amount/gap};
-    if(freeLine(a,next)){a.heading=Math.atan2(next.x-a.x,next.z-a.z);a.x=next.x;a.z=next.z;a.speed=speed;a.phase+=step*speed;}
-    else{a.target=null;a.wait=.3;}
+    if(!freeLine(a,next)){a.target=null;a.bound=null;a.phase=Math.round(a.phase);a.wait=.3;break;}
+    a.heading=Math.atan2(a.target.x-a.x,a.target.z-a.z);
+    a.x=next.x;a.z=next.z;a.speed=b.length/b.duration;
+    a.phase+=p-b.p;b.p=p;
+    if(p>=1-1e-7){
+     a.phase=Math.round(a.phase);a.bound=null;
+     if(gap-amount<.015){a.target=null;a.wait=1+rand()*3;a.speed=0;}
+    }
    }
   }
   return animals;
@@ -73,14 +93,19 @@ export function createWildlifeSimulation({canTraverse=()=>true,random=Math.rando
   animals=rows.map(([id,type,x,z,heading,speed,alert,phase])=>{
    serial=Math.max(serial,Number(id.slice(5))+1);
    const old=known.get(id);
-   const a=old?.stream&&old.type===type?old:{id,type,x,z,heading,wait:.5,target:null};
-   return Object.assign(a,{speed,alert,phase,stream:{x,z,heading}});
+   const a=old?.stream&&old.type===type?old:{id,type,x,z,heading,phase,wait:.5,target:null};
+   const duration=Math.max(.09,Math.min(.36,a.stream?.age??.18));
+   return Object.assign(a,{speed,alert,stream:{x,z,heading,phase,age:0,duration}});
   });
  }
  function follow(dt){
-  const k=1-Math.exp(-dt*11);
   for(const a of animals)if(a.stream){
-   const {x,z,heading}=a.stream;
+   // Distribute each packet over the observed interval. A single clock
+   // keeps a replica's feet, body and position on the same part of the arc.
+   const {x,z,heading,phase,age,duration}=a.stream;
+   const k=Math.min(1,dt/Math.max(.001,duration-age));
+   a.stream.age+=dt;
+   a.phase+=(phase-a.phase)*k;
    a.x+=(x-a.x)*k;a.z+=(z-a.z)*k;
    a.heading+=Math.atan2(Math.sin(heading-a.heading),Math.cos(heading-a.heading))*k;
   }
