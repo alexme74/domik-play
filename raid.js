@@ -1,3 +1,4 @@
+import {forestModels} from './forest-bosses.js?v=forest1';
 import {prepareKnight,createKnight} from './knight.js?v=knight1';
 import {prepareClown,createClown} from './clown.js?v=knight1';
 import {raidField,falls,restTime,clearance} from './raid-field.js?v=giants1';
@@ -72,6 +73,7 @@ export function createRaid(ctx){
  // Preload just the approaching boss. A delayed asset can replace its
  // procedural stand-in in place, including during a fall.
  const models=new Map([
+  ...forestModels(),
   [0,{prepare:prepareClown,create:createClown}],
   [3,{prepare:prepareKnight,create:createKnight}]
  ]);
@@ -100,7 +102,7 @@ export function createRaid(ctx){
   }
   current();
   return {root:group,animate(...args){current().animate(...args);},fall(...args){current().fall(...args);},
-   hand:()=>rig.hand?.(),dispose:()=>rig.dispose?.()};
+   hand:()=>rig.hand?.(),muzzle:()=>rig.muzzle?.(),dispose:()=>rig.dispose?.()};
  }
  let field,voiceKey,impactKey,sampledAt=0,nearby,origin;
  const key='domik-dims:'+id+(ctx.guest?':guest':':owner');
@@ -198,6 +200,15 @@ export function createRaid(ctx){
  }
  function markers(event,kind){
   clearGroup(signals);
+  if(kind===2&&event.zones.length){
+   const [x,z]=event.zones.at(-1);
+   const ray=new THREE.Mesh(new THREE.CylinderGeometry(.096,.157,1,9),
+    new THREE.MeshBasicMaterial({color:'#76edff',transparent:true,depthWrite:false,toneMapped:false}));
+   ray.name='pulse';ray.visible=false;ray.userData.ownedMaterial=true;
+   ray.userData.end=new THREE.Vector3(x,.28,z);
+   ray.userData.up=new THREE.Vector3(0,1,0);
+   signals.add(ray);
+  }
   for(const [x,z,r] of event.zones){
    const ring=new THREE.Mesh(new THREE.RingGeometry(.81,1,44),new THREE.MeshBasicMaterial({color:0xff4337,transparent:true,opacity:.87,side:THREE.DoubleSide,depthWrite:false}));
    ring.userData.ownedMaterial=true;ring.rotation.x=-Math.PI/2;ring.position.set(x,.162,z);ring.scale.setScalar(r);signals.add(ring);
@@ -286,7 +297,17 @@ export function createRaid(ctx){
   }
   let index=0;
   for(const o of signals.children){
-   if(o.name==='strike'){
+   if(o.name==='pulse'){
+    const start=since>=0&&since<.43&&model.muzzle?.();
+    o.visible=!!start;
+    if(start){
+     o.position.copy(start).lerp(o.userData.end,.5);
+     start.sub(o.userData.end);
+     o.scale.y=start.length();
+     o.quaternion.setFromUnitVectors(o.userData.up,start.normalize());
+     o.material.opacity=1-since/.43;
+    }
+   }else if(o.name==='strike'){
     if(b.kind===0){
      const [x,z]=event.zones[index++],flight=Math.min(1,Math.max(0,1+since/1.22));
      o.visible=since<0;
