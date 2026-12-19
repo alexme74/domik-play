@@ -1,4 +1,5 @@
-import {equipment} from './arcade-rules.js?v=raid1';
+import {giantSamples} from './giant-audio.js?v=giants1';
+import {equipment} from './arcade-rules.js?v=giants1';
 
 // Original mono effects. Each has a different attack, body and forest echo.
 // The samples are built once, without fetching or decoding sound files.
@@ -62,9 +63,9 @@ export function createShotAudio(listener){
   peers.clear();joined=false;
  }
  document.addEventListener('visibilitychange',silence);
- function play(kind,when,mix){
+ function play(kind,when,mix,generate){
   const ctx=context;
-  if(!ctx||disposed||document.hidden||!voices[kind-1]||!mix.level)return;
+  if(!ctx||disposed||document.hidden||(!generate&&!voices[kind-1])||!mix.level)return;
   try{
    if(!bus){
     bus=ctx.createDynamicsCompressor();
@@ -72,7 +73,7 @@ export function createShotAudio(listener){
     bus.attack.value=.002;bus.release.value=.12;bus.connect(ctx.destination);
    }
    if(!buffers.has(kind)){
-    const samples=shotSamples(kind),buffer=ctx.createBuffer(1,samples.length,rate);
+    const samples=generate?generate():shotSamples(kind),buffer=ctx.createBuffer(1,samples.length,rate);
     buffer.getChannelData(0).set(samples);buffers.set(kind,buffer);
    }
    if(sources.size>=24){
@@ -142,5 +143,10 @@ export function createShotAudio(listener){
   bus?.disconnect();buffers.clear();peers.clear();
   context?.close().catch(()=>{});context=undefined;
  }
- return {local,receive,dispose};
+ function giant(kind,impact,x,z){
+  if(context?.state!=='running')return;
+  const mix=spatialMix(listener(),x,impact?.5:2.7,z);
+  play('boss'+kind+impact,0,mix,()=>giantSamples(kind,impact));
+ }
+ return {local,receive,giant,dispose};
 }

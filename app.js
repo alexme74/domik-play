@@ -1,4 +1,4 @@
-import {createAdventure} from './adventure.js?v=raid1';
+import {createAdventure} from './adventure.js?v=giants1';
 import {createMouseLook} from './mouse-look.js?v=look1';
 import {tvLayout,tvPower} from './tv-layout.js?v=tv1';
 import {createRoomGadgets,portable,sourceId} from './room-gadgets.js?v=raid1';
@@ -7,38 +7,38 @@ import {createLiveRoom,furnishingId} from './live-room.js?v=raid1';
 import {installHandControls} from './hand-controls.js';
 import {createFinishes} from './cabin.js';
 import * as THREE from './vendor/three.module.js';
-import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=raid1';
-import {glide} from './parachute.js?v=room2';
-import {installChargers} from './electric.js?v=raid1';
+import { GRID, WORLD_MIN, WORLD_MAX, applyPiece, canWalk, findSpawn, isInside, relocation, resolveTrail, initializeForestTrail, countPieces } from './model.js?v=giants1';
+import {glide} from './parachute.js?v=giants1';
+import {installChargers} from './electric.js?v=giants1';
 import {forestCard} from './forest-walk.js?v=admin1';
-import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=room2';
+import {AIRFIELD,fieldPose,localPoint,runwayStart} from './airfield.js?v=giants1';
 import {coverings,createCoverings,isSwatch,pattern} from './wall-coverings.js?v=ride2';
-import {createInstruments} from './instruments.js?v=room2';
-import {prepareGround,buildGround} from './circuit.js?v=raid1';
-import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=room2';
-import {createDriving} from './driving.js?v=raid1';
+import {createInstruments} from './instruments.js?v=giants1';
+import {prepareGround,buildGround} from './circuit.js?v=giants1';
+import {chassisY,cushionHeight,VEHICLES,PAINTS,isBuggy,isVehicle,isPlane,isBike,mouseSteering,MAX_BUGGIES,countBuggies,MAX_BIKES,countBikes,fits,vehicle} from './buggy.js?v=giants1';
+import {createDriving} from './driving.js?v=giants1';
 import { FURNITURE, furnitureSeat } from './catalog.js?v=raid1';
-import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=raid1';
+import { addFurnitureVisual, updateFurnitureOpen, updateFurnitureVisual, updateFurnitureMotion } from './furniture.js?v=giants1';
 import { createRobotVacuums } from './robot-vacuum.js?v=room2';
 import { PATHS, PATH_BY_TYPE, addPathVisual, addTrailVisual, legacyTrailSegments } from './paths.js';
 import { GADGETS } from './gadgets.js?v=tv1';
-import { createForest } from './forest.js?v=room2';
-import { createAvatar } from './avatar.js?v=raid1';
+import { createForest } from './forest.js?v=giants1';
+import { createAvatar } from './avatar.js?v=giants1';
 import { createHomeLife } from './home-life.js?v=raid1';
 import { FOODS, findStandPosition } from './life.js?v=tv1';
 import { createPlayerNeeds } from './player-needs-ui.js?v=hp1';
 import { createDaylight } from './daylight.js?v=look1';
-import { createPlacementPreview } from './placement-preview.js?v=raid1';
+import { createPlacementPreview } from './placement-preview.js?v=giants1';
 import { createPets } from './pets.js?v=room2';
 import { NATURE, NATURE_BY_TYPE, addNatureVisual } from './nature.js';
 import { getDiningLayout } from './dining-table.js';
 import { TILE_SIZE, getWorldTiles, getWorldBounds, tileOrigin, isWorldPoint } from './map-expansion.js?v=ride2';
 import { createExpansionUI } from './expansion-ui.js?v=ride2';
 import { setupGuestAccess } from './guest-access.js?v=ray1';
-import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=raid1';
+import { createMultiplayer, visiblePlayer } from './multiplayer.js?v=giants1';
 import { createSaveButton } from './world-backup.js?v=admin1';
 import { formatPieceCount } from './main-menu.js?v=admin1';
-import { createWildlife } from './wildlife.js?v=raid1';
+import { createWildlife } from './wildlife.js?v=giants1';
 import { createFishing } from './fishing.js';
 import { getFishingSpot, isInPond, POND } from './pond.js';
 
@@ -134,7 +134,7 @@ const avatar=createAvatar({scene,appearance});
 const player={x:7.5,z:12,yaw:0,pitch:.55,firstPitch:0,distance:5.7,bob:0,facing:0,jumpHeight:0,jumpVelocity:0};
 let paint='honey',bothSides=false,wheel=0;
 let multiplayer=null;
-const driving=createDriving({scene,disabled:id=>adventure.disabled(id),bail:openChute,refresh:()=>multiplayer?.refresh(),guest,world:()=>state,groups:()=>furnitureGroups,forest,player,notice:toast,
+const driving=createDriving({scene,clearBoss:(...args)=>adventure.clearBoss(...args),disabled:id=>adventure.disabled(id),bail:openChute,refresh:()=>multiplayer?.refresh(),guest,world:()=>state,groups:()=>furnitureGroups,forest,player,notice:toast,
  park(next){state=next;history=[];rebuild();},leave:()=>stopActivity(true)});
 const instruments=createInstruments($('.game'),driving,()=>stopActivity(),openChute);
 function onDryLand(action){return fits(vehicle(action),(x,z,r)=>forest.canTraverse(x,z,r));}
@@ -741,7 +741,7 @@ function buildCatalog(){
  }
  previewRenderer.dispose();previewRenderer.forceContextLoss();
 }
-function canMove(x,z){return driving.canWalk(x,z)&&forest.canTraverse(x,z,.22)&&pets.canLeadTo(x,z);}
+function canMove(x,z){return adventure.clearBoss(x,z,.25)&&driving.canWalk(x,z)&&forest.canTraverse(x,z,.22)&&pets.canLeadTo(x,z);}
 function findDrySpawn(){return findSpawn(state,(x,z)=>forest.canTraverse(x,z,.22));}
 function respawnPlayer(){
  clearInput();cancelInteraction();fishing?.cancel();homeLife?.close();pets.releaseLeash();

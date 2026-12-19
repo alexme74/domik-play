@@ -1,6 +1,6 @@
 import {isWorldPoint} from './map-expansion.js?v=ride2';
 import {isInPond} from './pond.js';
-import {localPoint} from './airfield.js?v=room2';
+import {localPoint} from './airfield.js?v=giants1';
 
 export function safeGround(world,p,clear){
  if(!isWorldPoint(world,p.x,p.z,.4)||isInPond(p.x,p.z,.55)||!clear(p.x,p.z))return false;

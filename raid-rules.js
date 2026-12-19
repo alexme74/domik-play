@@ -1,12 +1,13 @@
+import {approach,edge,legal,nearestBlock,radius,restTime} from './raid-field.js?v=giants1';
 // Shared rules. Positions and rewards belong to the room, never to a map edit.
 export const bosses=[
- {name:'Клоун Бум',move:'Дождь шариков',hp:180,speed:1.35,damage:14,color:'#ec477c',reward:25},
- {name:'Янтарный Гор',move:'Удар по земле',hp:240,speed:1.6,damage:21,color:'#32b989',reward:35},
- {name:'Робот Вольт',move:'Электрический луч',hp:225,speed:1.25,damage:17,color:'#33b9ec',reward:30},
- {name:'Костяной рыцарь',move:'Крест теней',hp:260,speed:1.75,damage:18,color:'#ad85ff',reward:40},
- {name:'Летающая тарелка',move:'Луч с неба',hp:205,speed:2.1,damage:16,color:'#45d2d7',reward:35},
- {name:'Кабан Гром',move:'Разбег',hp:230,speed:1.8,damage:20,color:'#ef8741',reward:35},
- {name:'Ти-Рекс',move:'Грозный рёв',hp:300,speed:1.65,damage:24,color:'#9ccc48',reward:50}
+ {name:'Клоун Бум',move:'Взрывные шары',hp:4000,speed:1.35,damage:14,color:'#ec477c',reward:25},
+ {name:'Янтарный Гор',move:'Удар по земле',hp:4600,speed:1.6,damage:21,color:'#32b989',reward:35},
+ {name:'Робот Вольт',move:'Электрический луч',hp:4400,speed:1.25,damage:17,color:'#33b9ec',reward:30},
+ {name:'Костяной рыцарь',move:'Крест теней',hp:4800,speed:1.75,damage:18,color:'#ad85ff',reward:40},
+ {name:'Летающая тарелка',move:'Луч с неба',hp:4200,speed:2.1,damage:16,color:'#45d2d7',reward:35},
+ {name:'Кабан Гром',move:'Разбег',hp:4500,speed:1.8,damage:20,color:'#ef8741',reward:35},
+ {name:'Ти-Рекс',move:'Грозный рёв',hp:5000,speed:1.65,damage:24,color:'#9ccc48',reward:50}
 ];
 export const rackSlots={armstand:[1,1,2,4],veststand:['helmet','vest'],supplytable:['ammo']};
 export const rackId=item=>item.type+':'+item.x+','+item.z;
@@ -64,21 +65,24 @@ function danger(b,target){
  }
 }
 const overlaps=(zones,p)=>zones.some(([x,z,r])=>Math.hypot(p.x-x,p.z-z)<=r+.2);
-function spawn(r,game,center,now,players){
+function spawn(r,game,center,now,actors,field){
  const kind=r.nextKind,profile=bosses[kind];
+ const start=edge(field,center,kind,actors);
+ if(!start){r.until=.25;return;}
  r.nextKind=(kind+1)%bosses.length;
  if(r.boss)game.stock={};
  r.shield=100;
- const hp=Math.round(profile.hp*(1+.24*Math.min(6,players-1)));
- const dx=center.x>8?-1:1,dz=center.z>8?-1:1;
- r.boss={kind,id:'boss_'+now,hp,max:hp,x:center.x+dx*12,z:center.z+dz*10,
-  yaw:Math.atan2(-dx,-dz),attack:0,next:r.time+4};
+ const hp=Math.round(profile.hp*(1+.16*Math.min(6,actors.length-1)));
+ r.boss={kind,id:'boss_'+now,hp,max:hp,...start,v:2,
+  yaw:Math.atan2(center.x-start.x,center.z-start.z),attack:0,next:r.time+4};
  r.until=24;
 }
 // The leader's simulated clock controls days, not the visitor's device clock.
 // Combat ticks use short real intervals. No catch-up damage on reconnect.
-export function raidStep(game,actors,now,hour,home,damage){
+export function raidStep(game,actors,now,hour,home,damage,field,nearby){
  const r=game.raid??={time:0,last:now,until:1.5,nextKind:0,shield:100};
+ r.fieldKey=field?.key;
+ if(r.fallen)r.fallen=r.fallen.filter(p=>now-p.fellAt<restTime);
  if(!actors.length){r.last=now;return false;}
  if(Number.isFinite(hour)&&hour>=0&&hour<24){
   if(r.hour!==undefined){
@@ -90,18 +94,29 @@ export function raidStep(game,actors,now,hour,home,damage){
  const dt=Math.max(0,Math.min(.5,(now-r.last)/1000));
  r.last=now;r.time+=dt;
  r.home=home?{x:home[0],z:home[1]}:null;
- if(r.until<=1e-6)spawn(r,game,r.home||actors[0],now,actors.length);
+ if(r.boss?.hp&&!r.boss.v){r.nextKind=r.boss.kind;r.until=0;}
+ if(r.until<=1e-6)spawn(r,game,r.home||actors[0],now,actors,field);
  const b=r.boss;
  if(!b||!b.hp)return true;
  const spec=bosses[b.kind];
+ if(!legal(field,b.x,b.z,radius(b.kind))){
+  const place=edge(field,r.home||actors[0],b.kind,actors);
+  if(!place)return true;
+  Object.assign(b,place);delete b.warning;
+ }
  if(b.warning){
   if(r.time<b.warning.at)return true;
   const {zones}=b.warning;
-  if(b.kind===5)[b.x,b.z]=zones.at(-1);
+  if(b.kind===5){
+   const [x,z]=zones.at(-1);
+   approach(b,{x,z},Math.hypot(x-b.x,z-b.z),field,actors,true);
+   const end=zones.findIndex(([x,z])=>Math.hypot(x-b.x,z-b.z)<2.5);
+   if(end>=0)zones.length=Math.min(end+3,zones.length);
+  }
   b.impact={zones,at:r.time};
   delete b.warning;
   let broken=false;
-  if(r.home&&overlaps(zones,r.home)){
+  if(r.home&&(overlaps(zones,r.home)||zones.some(([x,z,r])=>nearestBlock(field,{x,z})?.d<=r*r))){
    const old=r.shield;
    r.shield=Math.max(0,r.shield-25);broken=!!old&&!r.shield;
   }
@@ -113,15 +128,18 @@ export function raidStep(game,actors,now,hour,home,damage){
   b.attack++;b.next=r.time+(b.kind===4?3:4.4);
  }
  const nearest=actors.reduce((a,p)=>distance(b,p)<distance(b,a)?p:a);
- const target=r.home&&r.shield&&b.attack%2===0?r.home:nearest;
+ const wall=nearestBlock(field,b);
+ const defend=r.home&&r.shield&&b.attack%2===0;
+ const indoors=wall&&nearestBlock(field,nearest)?.d===0;
+ const target=defend||indoors?wall||r.home:nearest;
  const dist=distance(b,target);
  b.yaw=Math.atan2(target.x-b.x,target.z-b.z);
  const range=[12,5,13,9,15,10,7][b.kind];
  if(r.time>=b.next&&dist<=range){
   b.warning={at:r.time+(b.kind===5?1.8:1.55),zones:danger(b,target)};
- }else if(dist>(target===r.home?3.8:2.6)){
-  const travel=Math.min(dist,spec.speed*dt*(dist>28?3:1));
-  b.x+=Math.sin(b.yaw)*travel;b.z+=Math.cos(b.yaw)*travel;
+ }else if(dist>3.55){
+  const travel=Math.min(dist-3.55,spec.speed*dt*(dist>28?3:1));
+  approach(b,target,travel,field,actors,false,nearby);
  }
  return true;
 }
@@ -129,6 +147,10 @@ export function rewardRaid(game,actors){
  const b=game.raid?.boss;
  if(!b||b.hp||b.paid)return false;
  b.paid=true;
+ if(Number.isFinite(b.fellAt)){
+  const {id,kind,x,z,yaw,fellAt}=b;
+  (game.raid.fallen??=[]).push({id,kind,x,z,yaw,fellAt});
+ }
  for(const p of actors)p.bag.reward=[b.id,bosses[b.kind].reward];
  return true;
 }

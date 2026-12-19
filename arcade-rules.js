@@ -1,5 +1,5 @@
 // Pure game rules shared by the room service and single-player worlds.
-import {supply} from './raid-rules.js?v=raid1';
+import {supply} from './raid-rules.js?v=giants1';
 export const roundAt=now=>Math.floor(now/180000);
 export const equipment=[
  {name:'Пистолет',color:'#27ccba',delay:.32,power:12},
@@ -141,7 +141,7 @@ export function advance(game,bag,request,world,now,opponent,seat,access){
   if(boss){
    boss.hp=Math.max(0,boss.hp-count*style.power);
    boss.hit=game.raid.time;
-   if(!boss.hp)boss.won=game.raid.time;
+   if(!boss.hp){boss.won=game.raid.time;boss.fellAt=now;delete boss.warning;}
   }else if(target){
    hit(target,style.power,count,now);
   }else if(id){

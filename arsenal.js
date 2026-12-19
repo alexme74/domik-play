@@ -1,5 +1,5 @@
 import {arcadeModel} from './arcade-models.js?v=ray1';
-import {rackSlots} from './raid-rules.js?v=raid1';
+import {rackSlots} from './raid-rules.js?v=giants1';
 
 export function buildRack(g,type,{THREE,box,blob,cylinder}){
  const wood='#925531',light='#e7b271',dark='#254550',trim='#ffce59',green='#74824a';

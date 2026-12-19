@@ -8,8 +8,8 @@ import {createSmoothAvatarPrimitives} from './avatar-geometry.js?v=grove1';
 import {normalizeAppearance,SKIN_TONES} from './appearance.js?v=grove1';
 import {addAvatarFace} from './avatar-face.js?v=grove1';
 
-import {makeCanopy} from './parachute.js?v=room2';
-import {equipment,canFireFrom} from './arcade-rules.js?v=raid1';
+import {makeCanopy} from './parachute.js?v=giants1';
+import {equipment,canFireFrom} from './arcade-rules.js?v=giants1';
 export const AVATAR_EYE_HEIGHT=Object.freeze({stand:1.32,sit:.78,lie:.30});
 
 export function createAvatar({scene,appearance}){

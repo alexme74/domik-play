@@ -1,5 +1,6 @@
-import {bosses,raidLayout,rackSlots,rackId} from './raid-rules.js?v=raid1';
-import {giant} from './giants.js?v=raid1';
+import {raidField,falls,restTime,clearance} from './raid-field.js?v=giants1';
+import {bosses,raidLayout,rackSlots,rackId} from './raid-rules.js?v=giants1';
+import {giant} from './giants.js?v=giants1';
 
 function fireworks(root,b,ctx){
  const {THREE,player,cylinder}=ctx;
@@ -65,6 +66,8 @@ export function createRaid(ctx){
  document.body.append(hud);
  const [title,health]=hud.firstChild.children,bar=hud.querySelector('meter'),hint=hud.querySelector('small');
  let model,shown,view,prior,layout,lastMap,stock={},seenReward,finish,elapsed=0,zoneKey,localDims=0,serverDims=0;
+ const fallen=new Map();
+ let field,voiceKey,impactKey,sampledAt=0,nearby,origin;
  const key='domik-dims:'+id+(ctx.guest?':guest':':owner');
  let wallet=crypto.randomUUID();
  try{
@@ -75,8 +78,19 @@ export function createRaid(ctx){
  const balance=()=>localDims+serverDims;
  function packet(){
   const map=ctx.world();
-  if(!layout||lastMap!==map){layout=raidLayout(map);lastMap=map;}
-  return {...layout,hour:ctx.hour(),wallet};
+  if(!layout||lastMap!==map){layout=raidLayout(map);field=raidField(map);lastMap=map;origin=null;}
+  const b=view?.boss;
+  if(b?.hp&&(!origin||Math.hypot(b.x-origin.x,b.z-origin.z)>1.5)){
+   origin={x:b.x,z:b.z};nearby=[];
+   function consider(x,z,r){
+    const d=(b.x-x)**2+(b.z-z)**2;
+    if(d<81)nearby.push([Math.round(10*x)/10,Math.round(10*z)/10,Math.round(10*r)/10,d]);
+   }
+   for(const p of ctx.forest.obstacles())consider(p.x,p.z,p.r||p.hx||.3);
+   for(const p of map.nature||[])if(/rock|pine|birch|oak|spruce|tree/.test(p.type))consider(p.x+.5,p.z+.5,.3*(p.scale||1));
+   nearby=nearby.sort((a,b)=>a[3]-b[3]).slice(0,18).map(a=>a.slice(0,3));
+  }
+  return {...layout,hour:ctx.hour(),wallet,nearby:b?.hp?nearby:undefined,field:online()&&view?.fieldKey===field.key?undefined:field};
  }
  function supplyOptions(item,bag){
   const used=stock[rackId(item)]||0;
@@ -95,7 +109,7 @@ export function createRaid(ctx){
   }
  }
  function receive(game,bag){
-  view=game.raid;stock=game.stock||{};showStock();
+  view=game.raid;sampledAt=ctx.clock();stock=game.stock||{};showStock();
   if(online()&&Number.isSafeInteger(bag.dims)){
    serverDims=bag.dims;try{localStorage.setItem(key+':room',serverDims);}catch{}
   }
@@ -112,6 +126,40 @@ export function createRaid(ctx){
   if(!model)return;
   clearGroup(model.root);root.remove(model.root);model=null;
  }
+ function clearBoss(x,z,r=.25,from=player){
+  const now=ctx.clock();
+  const free=b=>{
+   const d=clearance(b,x,z,now);
+   return d>=r||d>clearance(b,from.x,from.z,now)+1e-6;
+  };
+  const b=view?.boss;
+  if(b?.hp&&!free(b))return false;
+  if(model&&b?.hp&&!free({...b,x:model.root.position.x,z:model.root.position.z}))return false;
+  return !view?.fallen?.some(f=>now-f.fellAt<restTime&&!free(f));
+ }
+ function resting(now){
+  const present=new Set();
+  for(const b of view.fallen||[]){
+   const age=now-b.fellAt;
+   if(age>=restTime)continue;
+   present.add(b.id);
+   let actor=fallen.get(b.id);
+   if(!actor){
+    if(model&&shown===b.id){actor=model;model=null;}
+    else{actor=giant(b.kind,ctx);root.add(actor.root);}
+    fallen.set(b.id,actor);
+   }
+   const u=falls(b,now),bounce=Math.max(0,Math.sin((age-1800)*.011))*.115*Math.max(0,1-Math.abs(age-1800)/350);
+   const scale=Math.min(1,(restTime-age)/1700);
+   actor.fall(u,bounce);
+   actor.root.rotation.y=b.yaw;
+   actor.root.position.set(b.x,0,b.z);
+   actor.root.scale.setScalar(scale);
+  }
+  for(const [id,a] of fallen)if(!present.has(id)){
+   clearGroup(a.root);root.remove(a.root);fallen.delete(id);
+  }
+ }
  function markers(event,kind){
   clearGroup(signals);
   for(const [x,z,r] of event.zones){
@@ -122,7 +170,20 @@ export function createRaid(ctx){
    const fx=new THREE.Group();fx.position.set(x,0,z);signals.add(fx);fx.name='strike';
    const paint=bosses[kind].color;
    if(kind===0){
-    ctx.blob(fx,0,0,0,.47,paint,[1,1.22,1]);ctx.cylinder(fx,0,-.91,0,.022,.022,.83,'#ffdfaa',6);
+    ctx.blob(fx,0,0,0,.47,paint,[1,1.18,1]);
+    ctx.cylinder(fx,0,-.61,0,.03,.1,.15,'#ffd96b',6);
+    ctx.blob(fx,-.21,.25,.31,.089,'#fffceb',[1,1.45,1]);
+    const burst=new THREE.Group();signals.add(burst);
+    burst.name='pop';burst.position.set(x,.32,z);
+    for(let j=0;j<13;j++){
+     const a=j*2.4,dy=(j%5)*.25;
+     const spark=ctx.blob(burst,Math.sin(a)*.99,dy,Math.cos(a)*.99,.107,j%2?'#ff6a1e':'#ffe740',[1,1.3,1]);
+     spark.castShadow=false;
+    }
+    const fire=ctx.blob(burst,0,.25,0,.9,'#ffca20',[1,.82,1]);
+    fire.material=new THREE.MeshBasicMaterial({color:0xffb328,transparent:true,depthWrite:false});
+    fire.castShadow=false;fire.userData.ownedMaterial=true;
+    burst.userData.fire=fire;
    }else if(kind===4||kind===2){
     const beam=ctx.cylinder(fx,0,3,0,r*.35,r*.89,6,paint,16);
     beam.material=new THREE.MeshBasicMaterial({color:paint,transparent:true,opacity:.27,depthWrite:false});beam.userData.ownedMaterial=true;beam.castShadow=false;
@@ -134,6 +195,7 @@ export function createRaid(ctx){
  function update(dt,playing){
   root.visible=playing;
   if(!playing||!view){hud.hidden=true;return;}
+  resting(ctx.clock());
   const b=view.boss;
   if(!b){
    hud.hidden=view.until>.65;
@@ -143,7 +205,7 @@ export function createRaid(ctx){
    }
    return;
   }
-  const spec=bosses[b.kind],t=view.time;
+  const spec=bosses[b.kind],t=view.time+Math.min(.45,Math.max(0,(ctx.clock()-sampledAt)/1000));
   if(shown!==b.id){
    clearModel();clearGroup(signals);zoneKey=null;
    shown=b.id;
@@ -171,18 +233,41 @@ export function createRaid(ctx){
   p.x+=(b.x-p.x)*k;p.z+=(b.z-p.z)*k;
   const angle=b.yaw-model.root.rotation.y;
   model.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
-  const event=b.warning||(b.impact&&t-b.impact.at<.52?b.impact:null);
+  const event=b.warning||(b.impact&&t-b.impact.at<.72?b.impact:null);
   const since=event?t-event.at:0;
+  if(b.warning&&voiceKey!==b.id+':'+b.warning.at){
+   voiceKey=b.id+':'+b.warning.at;ctx.audio.giant(b.kind,false,b.x,b.z);
+  }
+  if(event&&!b.warning&&impactKey!==b.id+':'+event.at){
+   impactKey=b.id+':'+event.at;
+   const [x,z]=event.zones[0];ctx.audio.giant(b.kind,true,x,z);
+  }
   if(event?.at!==zoneKey){
    zoneKey=event?.at;
    if(event)markers(event,b.kind);else clearGroup(signals);
   }
+  let index=0;
   for(const o of signals.children){
    if(o.name==='strike'){
-    o.visible=b.kind===0||since>-.14;
-    o.position.y=b.kind===0?Math.max(.28,-since*3.2):Math.max(0,since*2);
+    if(b.kind===0){
+     const [x,z]=event.zones[index++],flight=Math.min(1,Math.max(0,1+since/1.55));
+     o.visible=since<0;
+     const handX=b.x+Math.cos(b.yaw)*1.16,handZ=b.z-Math.sin(b.yaw)*1.16;
+     o.position.set(handX+(x-handX)*flight,.37+2.26*(1-flight)+3.2*Math.sin(Math.PI*flight),handZ+(z-handZ)*flight);
+     continue;
+    }
+    o.visible=since>-.14;
+    o.position.y=Math.max(0,since*2);
     o.scale.setScalar(since>0?Math.max(0,1-1.8*since):1);
-   }else o.material.opacity=(o.geometry.type==='RingGeometry'?.85:.23)*(since<0?.83+.15*Math.cos(t*15):.95);
+   }else if(o.name==='pop'){
+    o.visible=since>=0;
+    if(o.visible){
+     o.scale.setScalar(.58+since*2.8);
+     o.userData.fire.material.opacity=.9*Math.max(0,1-since*2.3);
+     o.position.y=.31+since*.97;
+     for(const p of o.children)if(p!==o.userData.fire)p.scale.setScalar(.145*Math.max(0,1-since*1.4));
+    }
+   }else o.material.opacity=(o.geometry.type==='RingGeometry'?.85:.23)*(since<0?.83+.15*Math.cos(t*15):Math.max(0,1-since*2));
   }
   model.animate(performance.now()/1000,moving,b.warning?Math.max(0,1+since*.65):0,b.hit===undefined?0:Math.max(0,1-(t-b.hit)*4));
   if(hud.hidden)hud.hidden=false;
@@ -198,7 +283,7 @@ export function createRaid(ctx){
   if(hint.textContent!==caption)hint.textContent=caption;
   hud.classList.toggle('danger',!!b.warning);
  }
- return {packet,receive,update,supplyOptions,showStock,balance,
+ return {packet,receive,update,supplyOptions,showStock,balance,clearBoss,
   candidate(){return model&&view?.boss?.hp?{id:view.boss.id,group:model.root,radius:6,lift:2.5,health:view.boss.hp}:null;},
   dispose(){clearModel();clearGroup(root);scene.remove(root);hud.remove();}};
 }

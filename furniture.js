@@ -1,9 +1,9 @@
-import {buildRack} from './arsenal.js?v=raid1';
-import {isBike,isPlane} from './buggy.js?v=room2';
-import {motorModel} from './motors.js?v=bike3';
-import {buildField} from './airfield.js?v=room2';
-import {isBuggy} from './buggy.js?v=room2';
-import {buildBuggy} from './buggy-visual.js?v=bike3';
+import {buildRack} from './arsenal.js?v=giants1';
+import {isBike,isPlane} from './buggy.js?v=giants1';
+import {motorModel} from './motors.js?v=giants1';
+import {buildField} from './airfield.js?v=giants1';
+import {isBuggy} from './buggy.js?v=giants1';
+import {buildBuggy} from './buggy-visual.js?v=giants1';
 import { FURNITURE_BY_TYPE } from './catalog.js?v=raid1';
 import { getDiningLayout } from './dining-table.js';
 import { addGadgetVisual } from './gadgets.js?v=tv1';
@@ -89,7 +89,7 @@ export function updateFurnitureOpen(group, open, dt = Infinity) {
   }
 }
 
-import {chargingPost} from './electric.js?v=raid1';
+import {chargingPost} from './electric.js?v=giants1';
 export function addFurnitureVisual(item, ctx) {
   if(item.type==='airfield')return buildField(item,ctx);
   const {THREE,parent,blob,cylinder} = ctx;

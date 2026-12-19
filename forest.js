@@ -1,7 +1,7 @@
 import {plantWildflowers} from './meadow.js';
 import * as THREE from './vendor/three.module.js';
 import { addNatureVisual } from './nature.js';
-import { createExpansionForest } from './expansion-forest.js?v=room2';
+import { createExpansionForest } from './expansion-forest.js?v=giants1';
 import { forestTrailX as pathCenter } from './trails-model.js';
 import { POND, isInPond } from './pond.js';
 
@@ -113,7 +113,7 @@ export function createForest({scene,box,blob,cylinder,mat,min=-24,max=40}) {
    t.group.visible=!hidden;
   }
  }
- return {group,pond,brush:(x,z,r)=>bushes.some(p=>!p.removed&&Math.hypot(x-p.x,z-p.z)<p.r+r)||extra.brush(x,z,r),trees:()=>[...trees.filter(t=>!t.removed),...extra.trees()],canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
+ return {group,pond,obstacles:()=>[...trees,...rocks].filter(p=>!p.removed&&!p.hiddenByFloor).concat(extra.obstacles()),brush:(x,z,r)=>bushes.some(p=>!p.removed&&Math.hypot(x-p.x,z-p.z)<p.r+r)||extra.brush(x,z,r),trees:()=>[...trees.filter(t=>!t.removed),...extra.trees()],canTraverse,setFloors,setRemoved,setExpansions:extra.setExpansions,update,treeCount:trees.length,bushCount:bushes.length,rockCount:rocks.length,mushroomCount:mushrooms.length,
   editableObjects:()=>[...plants.filter(p=>p.group.visible).map(p=>p.group),...extra.editableObjects()],
   getPlant:id=>plantById.get(id)?.group||extra.getPlant(id)};
 }

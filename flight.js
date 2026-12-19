@@ -1,8 +1,8 @@
-import {drive,offset} from './buggy.js?v=room2';
-import {fieldPose,localPoint} from './airfield.js?v=room2';
+import {drive,offset} from './buggy.js?v=giants1';
+import {fieldPose,localPoint} from './airfield.js?v=giants1';
 import {isWorldPoint} from './map-expansion.js?v=ride2';
 
-import {approachHangar,land,fallInForest,fall} from './autoland.js?v=room2';
+import {approachHangar,land,fallInForest,fall} from './autoland.js?v=giants1';
 
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const approach=(a,b,step)=>a+clamp(b-a,-step,step);

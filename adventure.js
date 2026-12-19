@@ -1,11 +1,11 @@
 import {arcadeModel} from './arcade-models.js?v=ray1';
 import {trace,trail,reach,roomLimit} from './arcade-path.js?v=ray1';
-import {createTreasures} from './treasures.js?v=raid1';
-import {advance,pack,equipment,playerTarget,canFireFrom,hit} from './arcade-rules.js?v=raid1';
-import {raidStep,rewardRaid,rackId} from './raid-rules.js?v=raid1';
-import {createRaid} from './raid.js?v=raid1';
+import {createTreasures} from './treasures.js?v=giants1';
+import {advance,pack,equipment,playerTarget,canFireFrom,hit} from './arcade-rules.js?v=giants1';
+import {raidStep,rewardRaid,rackId} from './raid-rules.js?v=giants1';
+import {createRaid} from './raid.js?v=giants1';
 import {impact} from './crash.js?v=tv1';
-import {createShotAudio} from './arcade-audio.js?v=raid1';
+import {createShotAudio} from './arcade-audio.js?v=giants1';
 
 export function createAdventure(ctx){
  const {THREE,scene,avatar,player,id,online,clock,refresh,toast,clearGroup,groups,canPlay,clear,vehiclePosition,restore,disembark}=ctx;
@@ -16,14 +16,14 @@ export function createAdventure(ctx){
  const queue=[],bursts=new Set(),visibleDamage=new Map(),flashes=new Map();
  const local={},localBag=pack();
  const audio=createShotAudio(ctx.listener);
- const raid=createRaid(ctx);
+ const raid=createRaid({...ctx,audio});
  const solo=[{bag:localBag}];
  let lastStep=-Infinity;
  function localRound(message){
   const now=clock(),layout=raid.packet();
   Object.assign(solo[0],{x:player.x,z:player.z,height:ctx.listener().y-1.2});
   const life=localBag.life;
-  raidStep(local,solo,now,layout.hour,layout.home,hit);
+  raidStep(local,solo,now,layout.hour,layout.home,hit,layout.field,layout.nearby);
   advance(local,localBag,localBag.life===life?message:null,id,now,null,null,{...solo[0],racks:layout.racks});
   rewardRaid(local,solo);
   receive({game:local,bag:{...localBag}},[]);
@@ -245,7 +245,7 @@ export function createAdventure(ctx){
   }
  }
  return {get armed(){return !!bag.kind;},get mouseReady(){return ready()&&canPlay();},get life(){return bag.life;},receive,request:()=>queue[0],trigger,stop,disabled,update,reset:treasures.reset,
-  raidPacket:raid.packet,get dims(){return raid.balance();},
+  raidPacket:raid.packet,clearBoss:raid.clearBoss,get dims(){return raid.balance();},
   supplyOptions:item=>raid.supplyOptions(item,bag),
   takeSupply:(item,slot)=>send(['supply',rackId(item),slot,bag.kind]),
   prepare,pick,near:()=>treasures.nearby(player,clear),open:chest=>treasures.open(chest,bag),

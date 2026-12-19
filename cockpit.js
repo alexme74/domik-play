@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {isBike,isPlane,topSpeed} from './buggy.js?v=room2';
+import {isBike,isPlane,topSpeed} from './buggy.js?v=giants1';
 
 // The dashboard is part of the chassis. Merge rigid pieces by moving part so
 // an entire steering wheel or handlebar takes one draw call.

@@ -93,7 +93,7 @@ export function drive(car,gas,steer,dt,clear,braking=false,brush=false){
  for(let i=0;i<steps;i++){
   const yaw=car.yaw+turn/steps;
   const next={type:car.type,yaw,x:car.x+Math.sin(yaw)*travel/steps,z:car.z+Math.cos(yaw)*travel/steps};
-  if(!fits(next,clear)){car.speed=0;break;}
+  if(!(clear.step?clear.step(car,next):fits(next,clear))){car.speed=0;break;}
   Object.assign(car,next);
  }
 }

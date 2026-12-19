@@ -98,5 +98,5 @@ export function createExpansionForest({THREE,parent,box,blob,cylinder,mat}){
   for(const plant of plants.values())if(plant.bush&&!plant.removed&&Math.hypot(x-plant.x,z-plant.z)<r+plant.hx)return true;
   return false;
  }
- return {brush,trees:()=>[...plants.values()].filter(p=>p.tree&&!p.removed),setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
+ return {brush,obstacles:()=>[...plants.values()].filter(p=>p.blocking&&!p.bush&&!p.removed&&!p.hiddenByFloor),trees:()=>[...plants.values()].filter(p=>p.tree&&!p.removed),setExpansions,setFloors,setRemoved,canTraverse,editableObjects:()=>[...plants.values()].filter(p=>p.group.visible).map(p=>p.group),getPlant:id=>plants.get(id)?.group||null,update};
 }
