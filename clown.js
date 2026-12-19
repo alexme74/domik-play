@@ -1,45 +1,39 @@
+import {createMotion,smooth,pulse} from './boss-motion.js?v=titan1';
 import {loadRig} from './raid-model.js?v=knight1';
 
 export function prepareClown(){
- return loadRig(new URL('./clown-boom.glb?v=boom1',import.meta.url),
-  ([skin])=>skin.material.map&&skin.skeleton.getBoneByName('HandL'));
+ return loadRig(new URL('./clown-boom.glb?v=titan1',import.meta.url),
+  skins=>skins.some(s=>s.material.name==='Soul fire')&&skins.every(s=>s.material.vertexColors&&s.skeleton.getBoneByName('Jaw')));
 }
 
-// The imported bind pose faces +Z. Convert rotations in the character frame
-// to the individual rest basis of each Blender bone, including mirrored limbs.
+// The three material groups share one articulated skeleton.
 export function createClown(asset,{THREE:T}){
  const root=new T.Group(),body=asset.instantiate();
  root.name='Clown Boom';root.add(body);body.updateMatrixWorld(true);
- const joints=Object.create(null);
- let skin;
+ const joints={},skins=[],skeletons=new Set();
+ let eyes;
  body.traverse(node=>{
-  if(node.isSkinnedMesh)skin=node;
-  if(!node.isBone)return;
-  const basis=node.getWorldQuaternion(new T.Quaternion());
-  joints[node.name]={node,base:node.quaternion.clone(),basis,inv:basis.clone().invert()};
+  if(node.isBone)joints[node.name]=node;
+  if(!node.isSkinnedMesh)return;
+  node.castShadow=node.receiveShadow=true;
+  node.material=node.material.clone();
+  node.userData.sharedGeometry=true;node.userData.ownedMaterial=true;
+  node.frustumCulled=false;
+  node.raycast=()=>{};
+  skeletons.add(node.skeleton);
+  if(node.material.name==='Soul fire')eyes=node.material;
+  else{
+   node.material.emissive.setHex(0xff5728);
+   node.material.emissiveIntensity=0;
+   skins.push(node);
+  }
  });
- const rotation=new T.Quaternion(),angles=new T.Euler();
- function turn(name,x=0,y=0,z=0){
-  const j=joints[name];
-  rotation.setFromEuler(angles.set(x,y,z,'YXZ'));
-  j.node.quaternion.copy(j.base).multiply(j.inv).multiply(rotation).multiply(j.basis);
- }
- skin.castShadow=skin.receiveShadow=true;
- skin.material=skin.material.clone();
- skin.material.map.anisotropy=2;
- skin.userData.sharedGeometry=true;skin.userData.ownedMaterial=true;
- skin.material.emissive.setHex(0xff5728);
- skin.material.emissiveIntensity=0;
- // The bind pose bounds alone would cull an outstretched throwing arm.
- skin.frustumCulled=false;
- // Picking the skinned surface would skin 27,410 triangles on the CPU per
- // aim query. Attach low-poly hit volumes to the actual animated bones.
- skin.raycast=()=>{};
+ const turn=(name,x=0,y=0,z=0)=>joints[name].rotation.set(x,y,z,'YXZ');
  const hull=new T.SphereGeometry(1,10,7),hidden=new T.MeshBasicMaterial({visible:false});
  function attach(name,obj,x,y,z){
-  const {node,inv}=joints[name];
+  const node=joints[name];
   obj.position.set(x,y,z);node.worldToLocal(obj.position);
-  obj.quaternion.copy(inv);node.add(obj);
+  node.add(obj);
   return obj;
  }
  function hit(name,x,y,z,w,h,d,angle=0){
@@ -47,7 +41,7 @@ export function createClown(asset,{THREE:T}){
   shape.name='clown-contact';shape.scale.set(w,h,d);
   shape.rotateZ(angle);shape.userData.sharedGeometry=true;
  }
- hit('Head',0,4.55,.09,.43,.63,.49);
+ hit('Head',0,4.612,.111,.618,.673,.604);
  hit('Chest',0,3.98,.04,.68,.35,.56);
  hit('Chest',0,3.54,0,.7,.55,.44);
  hit('Spine',0,3.05,.02,.46,.51,.4);
@@ -61,7 +55,7 @@ export function createClown(asset,{THREE:T}){
   hit('Shin'+k,s*.57,.762,-.053,.228,.59,.241);
   hit('Boot'+k,s*.72,.194,.27,.326,.178,.567);
  }
- const grip=attach('HandL',new T.Group(),1.465,2.297,.379);
+ const grip=attach('HandL',new T.Group(),1.444,2.274,.474);
  const balloons=new T.Group();
  root.add(balloons);
  const latex=new T.SphereGeometry(1,20,15);
@@ -76,70 +70,80 @@ export function createClown(asset,{THREE:T}){
   for(const part of [ball,thread,knot]){part.userData.sharedGeometry=true;balloons.add(part);}
   knots.push({x,y,z,ball,thread,knot});
  }
- function float(t){
+ function float(t,weight=0,step=0,bank=0,cast=0){
   grip.getWorldPosition(balloons.position);root.worldToLocal(balloons.position);
   for(const {x,y,z,ball,thread,knot} of knots){
-   ball.position.set(x+.124*Math.sin(1.83*t+y),y+.063*Math.cos(2*t+z),z+.1*Math.sin(1.76*t+x));
+   ball.position.set(x+.124*Math.sin(1.83*t+y)-.264*bank-.128*step,y+.063*Math.cos(2*t+z),z+.1*Math.sin(1.76*t+x)-.28*weight-.45*cast);
    end.copy(ball.position);end.y-=.54;
    knot.position.copy(end);
    thread.position.copy(end).multiplyScalar(.5);thread.scale.y=end.length();
    thread.quaternion.setFromUnitVectors(up,end.normalize());
   }
  }
- let gait=0,last=0,phase=0,releasePoint;
- const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
- function animate(t,moving,charge,flash){
-  const dt=Math.min(.1,Math.max(0,t-last));last=t;
-  gait+=((moving?1:0)-gait)*(1-Math.exp(-dt*10));
-  phase+=dt*3.85;
-  const stride=Math.sin(phase)*gait,lift=Math.cos(phase)*gait;
-  const inhale=Math.sin(2.32*t),brace=smooth(0,.115,charge),release=smooth(.105,.33,charge);
-  const cast=release*(1-smooth(.38,.93,charge)),pull=brace-release;
-  body.position.y=.014-.036*gait+.011*stride*stride+.006*inhale;
-  turn('Hips',0,-stride*.081,.026*lift);
-  turn('Spine',.023+.058*cast-.082*pull-.087*flash,stride*.063+.114*pull,-.048*cast);
-  turn('Chest',.015*inhale-.093*flash,.082*stride-.24*cast+.042*Math.sin(t),-.037*lift);
-  turn('Head',.045*Math.sin(t*1.65)-.134*pull+.064*cast,-.054*stride-.082*Math.sin(t*1.4),.064*Math.cos(t*.89)+.104*pull);
-  turn('Coat',.029-.013*inhale+.056*gait,.056*stride,.032*lift);
-  for(const s of [-1,1]){
-   const k=s>0?'L':'R',knee=Math.max(0,-lift*s)*.31;
-   turn('Thigh'+k,-stride*s*.188-knee*.42);
-   turn('Shin'+k,knee);
-   turn('Boot'+k,stride*s*.164-knee*.63);
-   const throwing=s===1;
-   turn('Arm'+k,s*stride*.193+(throwing?.38*pull-1.08*cast:.081*cast)-.043*inhale,0,s*(.035+.032*inhale+(throwing?.2*pull:.19*cast)));
-   turn('Elbow'+k,-.074-.053*inhale-(throwing?.45*pull+.126*cast:.05));
-   turn('Hand'+k,.052*inhale+(throwing?.34*cast:0));
-  }
-  skin.material.emissiveIntensity=flash*.53;
-  float(t);
+ const motion=createMotion(T,0,body,turn);
+ let releasePoint,last=0;
+ function animate(t,moving,charge,flash,impactAge=null,frame){
+  last=t;
+  const m=motion.track(t,moving,frame);
+  const {step,shift,beat,weight,bank,angle}=m;
+  // The balloons are airborne for the last 1.22 seconds of the warning.
+  const u=impactAge===null?charge:1+impactAge*.65;
+  const pull=pulse(0,.102,.216,u),cast=pulse(.1,.213,.739,u);
+  const inhale=Math.sin(2.32*t),lurch=weight*Math.sin(angle+.62);
+  turn('Hips',0,-step*.095,.061*shift);
+  turn('Spine',.026+.144*cast-.145*pull-.087*flash,step*.098+.186*pull,-.087*cast+.063*lurch);
+  turn('Chest',.023*inhale-.093*flash,.105*step-.365*cast+.197*pull,-.069*shift);
+  turn('Head',.061*Math.sin(t*1.65)-.145*pull-.074*cast,-.083*step+.161*cast+.217*bank,
+    .124*Math.cos(t*.89)+.177*pull-.071*lurch);
+  turn('Coat',.029-.013*inhale+.133*weight+.038*beat,.109*step,.063*shift);
+  turn('ArmL',.254*step+.676*pull-1.327*cast-.044*inhale,-.134*cast,.098+.184*pull);
+  turn('ElbowL',-.134-.053*inhale-.528*pull+.066*cast);
+  turn('HandL',.061*inhale+.497*cast);
+  turn('ArmR',-.334*step-.446*pull+.411*cast,0,-.097-.051*inhale-.386*cast);
+  turn('ElbowR',-.268+.092*shift-.163*pull);
+  turn('HandR',.192*inhale,-.141*cast);
+  motion.walk(m,.168*weight+.079*beat+.201*pull+.058*cast,0,cast);
+  motion.ground();
+  turn('Jaw',.093+.042*inhale+.238*pull+.127*cast);
+  eyes.emissiveIntensity=1.47+3.7*pull+1.14*cast;
+  for(const skin of skins)skin.material.emissiveIntensity=flash*.53;
+  float(t,weight,step,bank,cast);
  }
- function fall(u,bounce){
-  if(!releasePoint&&u<.74){
-   float(last);
-   releasePoint=balloons.position.clone();
+ function stumble(u){
+  const slip=pulse(.047,.343,.733,u),arms=pulse(.072,.462,.842,u);
+  const back=smooth(.272,.792,u),jolt=pulse(.773,.86,.982,u);
+  body.rotation.set(-1.547*back+.117*jolt,.096*back,.259*slip-.071*back,'ZXY');
+  body.position.set(.29*slip,0,-.27*back);
+  turn('Head',.166*back+.294*jolt,.42*back,-.25*slip);
+  turn('Jaw',.277*slip+.093*back);
+  turn('Chest',-.174*slip,.267*slip);
+  turn('Spine',.044*back);turn('Hips',0,-.161*slip);
+  turn('Coat',-.282*back-.222*arms);
+  for(const s of [-1,1]){
+   const k=s===1?'L':'R',kick=pulse(.149+.113*s,.463+.14*s,.828+.144*s,u);
+   turn('Arm'+k,-.692*arms+.135*back,.174*slip,s*(.91*arms+.329*back));
+   turn('Elbow'+k,-.327*arms+.271*back+.14*jolt);turn('Hand'+k,.438*arms+.118*back);
+   turn('Thigh'+k,-.587*kick-.093*back,0,.082*back*s);
+   turn('Shin'+k,.536*kick+.217*back);turn('Boot'+k,-.351*kick+.441*back);
   }
-  balloons.visible=u<.74;
+ }
+ function fall(u,bounce=0){
+  if(!releasePoint&&u<.83){
+   float(last);releasePoint=balloons.position.clone();
+  }
+  balloons.visible=u<.83;
   if(balloons.visible){
    balloons.position.copy(releasePoint);
-   balloons.position.y+=5.5*u;
-   balloons.position.x+=.54*u;
-   balloons.scale.setScalar(1-smooth(.42,.74,u));
+   balloons.position.y+=6.2*u;balloons.position.x+=1.07*u;balloons.rotation.z=-.16*u;
+   balloons.scale.setScalar(1-smooth(.519,.83,u));
   }
-  skin.material.emissiveIntensity=0;
-  body.rotation.x=-Math.PI*.5*u;
-  body.position.y=.525*u*u*u+.59*u*(1-u)+bounce;
-  turn('Head',.062*u,.218*u);turn('Chest',.006*u);
-  turn('Spine',.025*u);turn('Hips');turn('Coat',-.323*u);
-  for(const s of [-1,1]){
-   const k=s===1?'L':'R';
-   turn('Arm'+k,-.12*Math.sin(Math.PI*u),0,s*.35*u);
-   turn('Elbow'+k,.326*u);turn('Hand'+k,.16*u);
-   turn('Thigh'+k,-.074*u,0,.06*u*s);turn('Shin'+k,.195*u);turn('Boot'+k,.46*u);
-  }
+  eyes.emissiveIntensity=1.47*(1-smooth(.092,.621,u));
+  for(const skin of skins)skin.material.emissiveIntensity=0;
+  motion.defeat(u,stumble,bounce);
  }
  return {root,animate,fall,hand:()=>grip.getWorldPosition(new T.Vector3()),dispose(){
-  skin.skeleton.dispose();hull.dispose();hidden.dispose();
+  for(const s of skeletons)s.dispose();
+  hull.dispose();hidden.dispose();
   for(const g of [latex,cord,tip,stringMaterial])g.dispose();
   for(const {ball} of knots)ball.material.dispose();
  }};

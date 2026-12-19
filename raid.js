@@ -1,9 +1,9 @@
-import {forestModels} from './forest-bosses.js?v=forest1';
-import {prepareKnight,createKnight} from './knight.js?v=knight1';
-import {prepareClown,createClown} from './clown.js?v=knight1';
-import {raidField,falls,restTime,clearance} from './raid-field.js?v=giants1';
+import {forestModels} from './forest-bosses.js?v=titan1';
+import {prepareKnight,createKnight} from './knight.js?v=titan1';
+import {prepareClown,createClown} from './clown.js?v=titan1';
+import {raidField,restTime,clearance} from './raid-field.js?v=giants1';
 import {bosses,raidLayout,rackSlots,rackId} from './raid-rules.js?v=giants1';
-import {giant} from './giants.js?v=giants1';
+import {giant} from './giants.js?v=titan1';
 
 function fireworks(root,b,ctx){
  const {THREE,player,cylinder}=ctx;
@@ -90,7 +90,7 @@ export function createRaid(ctx){
   if(!entry)return giant(kind,ctx);
   preload(kind);
   const group=new THREE.Group();group.name='forest-giant';
-  let rig,usingAsset=false;
+  let rig,usingAsset=false,settled;
   function current(){
    if(!rig||(!usingAsset&&entry.asset)){
     if(rig)clearGroup(group);
@@ -101,7 +101,12 @@ export function createRaid(ctx){
    return rig;
   }
   current();
-  return {root:group,animate(...args){current().animate(...args);},fall(...args){current().fall(...args);},
+  return {root:group,animate(...args){current().animate(...args);},fall(u,bounce){
+    const actor=current();
+    if(u===1&&settled===actor)return;
+    actor.fall(u,bounce);
+    if(u===1)settled=actor;
+   },
    hand:()=>rig.hand?.(),muzzle:()=>rig.muzzle?.(),dispose:()=>rig.dispose?.()};
  }
  let field,voiceKey,impactKey,sampledAt=0,nearby,origin;
@@ -183,16 +188,23 @@ export function createRaid(ctx){
    present.add(b.id);
    let actor=fallen.get(b.id);
    if(!actor){
-    if(model&&shown===b.id){actor=model;model=null;}
+    if(model&&shown===b.id){
+     actor=model;model=null;
+     actor.start={x:actor.root.position.x,z:actor.root.position.z,yaw:actor.root.rotation.y};
+    }
     else{actor=actorFor(b.kind);root.add(actor.root);}
     fallen.set(b.id,actor);
    }
-   const u=falls(b,now),bounce=Math.max(0,Math.sin((age-1800)*.011))*.115*Math.max(0,1-Math.abs(age-1800)/350);
-   const scale=Math.min(1,(restTime-age)/1700);
+   const u=THREE.MathUtils.clamp(age/1800,0,1);
+   const impact=[.781,.742,.832,.854,.668,.654,.747][b.kind];
+   const rebound=THREE.MathUtils.clamp((u-impact)/.143,0,1);
+   const bounce=4*rebound*(1-rebound)*[.056,.039,.024,.033,.139,.071,.044][b.kind];
+   const start=actor.start||b,settle=THREE.MathUtils.smoothstep(u,0,.22);
+   const turn=b.yaw-start.yaw;
+   actor.root.rotation.y=start.yaw+settle*Math.atan2(Math.sin(turn),Math.cos(turn));
+   actor.root.position.set(start.x+(b.x-start.x)*settle,0,start.z+(b.z-start.z)*settle);
+   actor.root.scale.setScalar(Math.min(1,(restTime-age)/1700));
    actor.fall(u,bounce);
-   actor.root.rotation.y=b.yaw;
-   actor.root.position.set(b.x,0,b.z);
-   actor.root.scale.setScalar(scale);
   }
   for(const [id,a] of fallen)if(!present.has(id)){
    a.dispose?.();clearGroup(a.root);root.remove(a.root);fallen.delete(id);
@@ -200,10 +212,10 @@ export function createRaid(ctx){
  }
  function markers(event,kind){
   clearGroup(signals);
-  if(kind===2&&event.zones.length){
+  if((kind===2||kind===4)&&event.zones.length){
    const [x,z]=event.zones.at(-1);
-   const ray=new THREE.Mesh(new THREE.CylinderGeometry(.096,.157,1,9),
-    new THREE.MeshBasicMaterial({color:'#76edff',transparent:true,depthWrite:false,toneMapped:false}));
+   const ray=new THREE.Mesh(new THREE.CylinderGeometry(kind===4?.235:.096,kind===4?.693:.157,1,12),
+    new THREE.MeshBasicMaterial({color:kind===4?'#83ffe8':'#76edff',transparent:true,depthWrite:false,toneMapped:false}));
    ray.name='pulse';ray.visible=false;ray.userData.ownedMaterial=true;
    ray.userData.end=new THREE.Vector3(x,.28,z);
    ray.userData.up=new THREE.Vector3(0,1,0);
@@ -231,10 +243,7 @@ export function createRaid(ctx){
     fire.material=new THREE.MeshBasicMaterial({color:0xffb328,transparent:true,depthWrite:false});
     fire.castShadow=false;fire.userData.ownedMaterial=true;
     burst.userData.fire=fire;
-   }else if(kind===4||kind===2){
-    const beam=ctx.cylinder(fx,0,3,0,r*.35,r*.89,6,paint,16);
-    beam.material=new THREE.MeshBasicMaterial({color:paint,transparent:true,opacity:.27,depthWrite:false});beam.userData.ownedMaterial=true;beam.castShadow=false;
-   }else{
+   }else if(kind!==4&&kind!==2){
     for(let i=0;i<8;i++)ctx.blob(fx,r*.75*Math.cos(i*.785),.1,r*.75*Math.sin(i*.785),.14,paint,[1,2,1]);
    }
   }
@@ -274,16 +283,31 @@ export function createRaid(ctx){
    hint.textContent=seenReward===b.id?'Монеты уже в рюкзаке':spec.name+' уступает поляну';return;
   }
   if(!model)return;
-  const p=model.root.position;
-  const moving=Math.hypot(b.x-p.x,b.z-p.z)>.04;
-  const k=1-Math.exp(-dt*12);
-  p.x+=(b.x-p.x)*k;p.z+=(b.z-p.z)*k;
-  const angle=b.yaw-model.root.rotation.y;
-  model.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*k;
   const event=b.warning||(b.impact&&t-b.impact.at<.72?b.impact:null);
   const since=event?t-event.at:0;
-  model.animate(performance.now()/1000,moving,b.warning?Math.max(0,1+since*.65):0,b.hit===undefined?0:Math.max(0,1-(t-b.hit)*4),
-   event&&!b.warning?Math.max(0,since):null);
+  const p=model.root.position,x=p.x,z=p.z;
+  const k=1-Math.exp(-dt*12);
+  // The room confirms the boar's unobstructed endpoint in one packet.
+  // Cover that actual segment in a short gallop instead of snapping to it.
+  if(b.kind===5&&event&&!b.warning&&model.rush?.id!==event.at){
+   const distance=Math.hypot(b.x-x,b.z-z);
+   model.rush={id:event.at,x,z,dt:0,duration:THREE.MathUtils.clamp(distance/14,.12,.53)};
+  }
+  const rush=model.rush;
+  if(rush&&rush.dt<rush.duration){
+   rush.dt+=dt;
+   const f=THREE.MathUtils.smoothstep(rush.dt,0,rush.duration);
+   p.x=rush.x+(b.x-rush.x)*f;p.z=rush.z+(b.z-rush.z)*f;
+  }else{
+   p.x+=(b.x-x)*k;p.z+=(b.z-z)*k;
+  }
+  const travel=Math.hypot(p.x-x,p.z-z);
+  const angle=b.yaw-model.root.rotation.y;
+  const turn=Math.atan2(Math.sin(angle),Math.cos(angle));
+  model.root.rotation.y+=turn*k;
+  const charge=b.warning?THREE.MathUtils.clamp(1+since/(b.kind===5?1.8:1.55),0,1):0;
+  model.animate(performance.now()/1000,travel>.001,charge,b.hit===undefined?0:THREE.MathUtils.clamp(1-(t-b.hit)*4,0,1),
+   event&&!b.warning?Math.max(0,since):null,{dt,travel,turn});
   if(b.warning&&voiceKey!==b.id+':'+b.warning.at){
    voiceKey=b.id+':'+b.warning.at;ctx.audio.giant(b.kind,false,b.x,b.z);
   }
@@ -310,7 +334,7 @@ export function createRaid(ctx){
    }else if(o.name==='strike'){
     if(b.kind===0){
      const [x,z]=event.zones[index++],flight=Math.min(1,Math.max(0,1+since/1.22));
-     o.visible=since<0;
+     o.visible=since<0&&flight>0;
      if(!o.userData.origin||!flight)o.userData.origin=model.hand?.()||{x:b.x+Math.cos(b.yaw)*1.16,y:2.63,z:b.z-Math.sin(b.yaw)*1.16};
      const start=o.userData.origin;
      o.position.set(start.x+(x-start.x)*flight,.37+(start.y-.37)*(1-flight)+3.2*Math.sin(Math.PI*flight),start.z+(z-start.z)*flight);

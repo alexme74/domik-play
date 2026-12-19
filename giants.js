@@ -218,26 +218,38 @@ export function giant(kind,{THREE,box,blob,cylinder}){
    light(brow,0,0,.112,.413,.112,'#ffbb0c',s*.28);
   }
  }
+ // Use the same timing and silhouettes while a large model is loading.
+ let phase=0;
  return {root,fall(u,bounce){
-  const hovering=kind===4,roll=kind===5;
-  body.rotation.x=hovering?u*.266:roll?0:-u*Math.PI/2;
-  body.rotation.z=roll?u*Math.PI/2:0;
-  body.position.y=(hovering?-1.036:roll?1.435:kind===6?1.394:.793)*u+bounce;
+  const f=THREE.MathUtils.smoothstep(u,[.28,.33,.47,.45,.22,.19,.24][kind],[.79,.74,.83,.85,.68,.65,.75][kind]);
+  const slump=Math.sin(Math.PI*f);
+  const hovering=kind===4,roll=kind===5||kind===6;
+  body.rotation.x=hovering?f*.144:roll?.184*slump:-f*Math.PI/2;
+  body.rotation.z=roll?(kind===5?-1:1)*f*Math.PI/2:slump*(kind===2?.34:-.137);
+  body.position.y=(hovering?-1.036:roll?1.435:.793)*f+bounce;
+  head.rotation.x=.38*slump;
   if(balloons)balloons.visible=u<.53;
   for(const eye of eyes)eye.visible=u<.29;
-  arms.forEach((a,i)=>{a.rotation.x=-u*.38;a.rotation.z=(i?1:-1)*u*.47;});
- },animate(t,moving,windup,flash){
-  const wave=Math.sin(t*5.2);
-  body.position.y=kind===4?.25*Math.sin(t*2.1):.036*Math.sin(3*t)+(moving?.068*Math.abs(wave):0);
+  arms.forEach((a,i)=>{a.rotation.x=-f*.38;a.rotation.z=(i?1:-1)*(f*.47+slump*(kind===0?.777:.167));});
+ },animate(t,moving,windup,flash,impactAge=null,frame){
+  const u=impactAge===null?windup:1+impactAge*.65;
+  const hit=THREE.MathUtils.smoothstep(u,.72,1)*(1-THREE.MathUtils.smoothstep(u,1,1.45));
+  const pull=windup*(1-hit);
+  phase+=(frame?.travel??(moving?.025:0))*[3,4.1,4.2,3.6,1,3.1,2.65][kind];
+  const wave=Math.sin(phase);
+  body.position.y=kind===4?.25*Math.sin(t*2.1)+.52*pull-.2*hit:.036*Math.sin(3*t)+(moving?.068*Math.abs(wave):0);
   body.scale.set(1+flash*.055,1-flash*.055,1+flash*.055);
-  body.rotation.x=windup*.12-flash*.063;
-  head.rotation.x=.065*Math.sin(t*2.31)-windup*.18;
+  body.rotation.x=pull*(kind===5?.204:-.084)+hit*.135-flash*.063;
+  head.rotation.x=.065*Math.sin(t*2.31)+pull*(kind===5?.24:-.18);
   legs.forEach((o,i)=>o.rotation.x=moving?wave*(i===0||i===3?.37:-.37):0);
-  arms.forEach((o,i)=>o.rotation.x=(moving?wave*(i?.23:-.23):0)-windup*(kind===0&&i?1.32:.78));
+  arms.forEach((o,i)=>{
+   const cast=kind===0&&i?Math.sin(Math.PI*Math.min(1,windup/.426))*1.36:0;
+   o.rotation.x=(moving?wave*(i?.23:-.23):0)-pull*[.06,1.94,.51,.98,0,0,.42][kind]-cast+hit*(kind===3?.52:.087);
+  });
   if(balloons)balloons.rotation.x=-arms[1].rotation.x;
-  for(const o of flags)o.rotation.x=.13*Math.sin(t*3+o.position.x)+.32*windup;
-  if(rotor)rotor.rotation[kind===4?'y':'z']=t*(kind===4?.51:2.5)+windup*3;
-  if(jaw)jaw.rotation.x=.265+.109*Math.sin(t*2)+windup*.348;
-  if(tail)tail.rotation.y=.307*Math.sin(t*2.8);
+  for(const o of flags)o.rotation.x=.13*Math.sin(t*3+o.position.x)+.32*pull;
+  if(rotor)rotor.rotation[kind===4?'y':'z']=t*(kind===4?.51:2.5)+pull*3;
+  if(jaw)jaw.rotation.x=.265+.109*Math.sin(t*2)+pull*.348+.552*hit;
+  if(tail)tail.rotation.y=.307*Math.sin(t*2.8)+.219*wave;
  }};
 }
